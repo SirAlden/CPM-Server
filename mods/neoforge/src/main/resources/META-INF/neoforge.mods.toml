@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="cpm_redirect"
+version="${version}"
+displayName="CPM Redirect"
+authors="BrokenSatellite"
+displayURL="https://brokensatellite.net"
+description='''
+Redirects Customizable Player Models (CPM) paste & raw data requests to a configurable custom server URL.
+Defaults to https://paste.tom5454.com until changed in config/cpm-redirect.properties.
+Website: https://brokensatellite.net
+'''
+
+[[mixins]]
+config="cpm_redirect.mixins.json"
+
+[[dependencies.cpm_redirect]]
+modId="minecraft"
+type="required"
+versionRange="[1.20.5,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.cpm_redirect]]
+modId="cpm"
+type="optional"
+versionRange="[0,)"
+ordering="NONE"
+side="BOTH"

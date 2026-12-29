@@ -1,0 +1,21 @@
+services:
+  cpm-raw-server:
+    build: .
+    container_name: cpm-raw-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_PORT: "8080"
+      PUBLIC_URL: "http://localhost:8080"
+      AUTH_MODE: "mojang"
+      ADMIN_TOKEN: "change-me-to-a-long-random-token"
+      MAX_FILE_SIZE: "2097152"
+      MAX_FILES_PER_USER: "50"
+      ENABLE_WEB_UI: "true"
+      ALLOW_PUBLIC_LISTING: "false"
+      UPSTREAM_FALLBACK: "true"
+      UPSTREAM_AUTO_SAVE: "true"
+      UPSTREAM_URLS: "https://paste.tom5454.com,https://cf-paste.tom5454.com"
+    volumes:
+      - ./data:/home/container/data

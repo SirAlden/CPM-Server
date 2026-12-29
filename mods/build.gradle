@@ -1,0 +1,42 @@
+subprojects {
+    apply plugin: 'java'
+
+    group = property('maven_group')
+    version = property('mod_version')
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 17
+    }
+
+    repositories {
+        mavenCentral()
+        maven {
+            name = 'SpongePowered'
+            url = 'https://repo.spongepowered.org/repository/maven-public/'
+        }
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+        maven {
+            name = 'PaperMC'
+            url = 'https://repo.papermc.io/repository/maven-public/'
+        }
+    }
+}
+
+tasks.register('collectJars', Copy) {
+    dependsOn(':fabric:jar', ':forge:jar', ':neoforge:jar', ':neoforge:legacyJar', ':paper:jar')
+    from(project(':fabric').tasks.named('jar'))
+    from(project(':forge').tasks.named('jar'))
+    from(project(':neoforge').tasks.named('jar'))
+    from(project(':neoforge').tasks.named('legacyJar'))
+    from(project(':paper').tasks.named('jar'))
+    into(layout.projectDirectory.dir('dist'))
+}

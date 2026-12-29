@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "cpm_redirect",
+  "version": "${version}",
+  "name": "CPM Redirect",
+  "description": "Redirects Customizable Player Models (CPM) paste & raw data requests to a configurable custom server URL (defaults to the original CPM server until changed). Website: https://brokensatellite.net",
+  "authors": [
+    "BrokenSatellite"
+  ],
+  "contact": {
+    "homepage": "https://brokensatellite.net"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.cpmredirect.fabric.CpmRedirectFabric"
+    ],
+    "cpmapi": [
+      "com.cpmredirect.common.cpm.CpmRedirectCpmPlugin"
+    ]
+  },
+  "mixins": [
+    "cpm_redirect.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "minecraft": ">=1.18.1"
+  },
+  "suggests": {
+    "cpm": "*"
+  }
+}

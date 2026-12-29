@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.cpmredirect.common.mixin",
+  "plugin": "com.cpmredirect.common.mixin.CpmRedirectMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "PasteClientMixin",
+    "HttpIoMixin",
+    "NetHandlerMixin",
+    "PlayerModelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

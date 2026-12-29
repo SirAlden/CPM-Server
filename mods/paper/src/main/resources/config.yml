@@ -1,0 +1,66 @@
+# ====================================================================
+# CPM Redirect (Paper / Spigot / Purpur) Configuration
+# Author: BrokenSatellite | Website: https://brokensatellite.net
+# Defaults to the original CPM paste server URL until you change it.
+# ====================================================================
+
+# Primary server base URL (e.g. https://cpm.yourdomain.com or http://127.0.0.1:8080)
+redirectUrl: "https://paste.tom5454.com"
+
+# Fallback server base URL (used if primary request fails)
+fallbackUrl: "https://cf-paste.tom5454.com"
+
+# Original base URLs that enforced clients should rewrite onto redirectUrl
+matchUrls:
+  - "https://paste.tom5454.com"
+  - "https://cf-paste.tom5454.com"
+
+# --------------------------------------------------------------------
+# Server Paste Enforcement Options (requires CustomPlayerModels-Bukkit 0.6.1+)
+# --------------------------------------------------------------------
+
+# When true, pushes redirectUrl (and fallbackUrl) to every connecting player with
+# the CPM Redirect mod installed (Fabric, Forge, or NeoForge). Reverts on disconnect.
+enforceServerRedirect: false
+
+# Strict mode: when true (and enforceServerRedirect is true), kicks players who do not
+# acknowledge the enforced paste server URL within enforcementTimeoutSeconds.
+requireClientMod: false
+
+# When true (default), requireClientMod only applies to players who actually have CPM
+# installed (detected via CPM's handshake & cpm:* plugin channels)—pure vanilla players
+# without CPM can join freely. Set to false to require CPM Redirect from every player.
+onlyEnforceCpmClients: true
+
+# Grace period in seconds to wait for client ACK before kicking (when requireClientMod is true).
+enforcementTimeoutSeconds: 10
+
+# Kick message shown when requireClientMod is true and a player lacks/refuses CPM Redirect.
+kickMessage: "This server enforces a custom CPM paste server. Install CPM Redirect (https://brokensatellite.net) with allowServerEnforcement=true."
+
+# --------------------------------------------------------------------
+# Official Upstream Fallback & Admin Upload (for /cpmredirect apply)
+# --------------------------------------------------------------------
+
+# If redirectUrl returns 404 (or fails) for a paste ID, pull it from the official CPM
+# paste server(s) below. When adminToken is also set, the plugin automatically uploads
+# the pulled raw data to redirectUrl under the same ID!
+upstreamFallback: true
+upstreamUrls:
+  - "https://paste.tom5454.com"
+  - "https://cf-paste.tom5454.com"
+
+# Optional ADMIN_TOKEN for your Pelican CPM Raw Data Server.
+adminToken: ""
+
+# HTTP request timeout in milliseconds when fetching raw models from your server
+timeoutMs: 10000
+
+# Whether applied models are forced by default when running /cpmredirect apply
+defaultForced: true
+
+# Whether applied Base64 models persist across reconnects (when supported by CPM)
+defaultPersistent: false
+
+# Log HTTP fetch details and enforcement handshakes to the console
+debugLogging: false

@@ -1,0 +1,27 @@
+dependencies {
+    implementation project(':common')
+    compileOnly 'io.papermc.paper:paper-api:1.18.1-R0.1-SNAPSHOT'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('plugin.yml') {
+        expand 'version': project.version
+    }
+}
+
+jar {
+    archiveBaseName = 'cpm-redirect-paper-1.18.1+'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(project(':common').sourceSets.main.output) {
+        exclude 'com/cpmredirect/common/mixin/**'
+        exclude 'com/cpmredirect/common/cpm/**'
+        exclude 'cpm_redirect.mixins.json'
+    }
+    manifest {
+        attributes(
+            'Implementation-Title': 'CPM Redirect (Paper/Spigot)',
+            'Implementation-Version': project.version
+        )
+    }
+}

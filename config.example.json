@@ -1,0 +1,17 @@
+{
+  "host": "0.0.0.0",
+  "port": 8080,
+  "publicUrl": "",
+  "dataDir": "./data",
+  "authMode": "mojang",
+  "mojangSessionServer": "https://sessionserver.mojang.com",
+  "maxFileSize": 2097152,
+  "maxFilesPerUser": 50,
+  "enableWebUi": true,
+  "allowPublicListing": false,
+  "corsOrigin": "*",
+  "upstreamFallback": true,
+  "upstreamAutoSave": true,
+  "upstreamUrls": "https://paste.tom5454.com,https://cf-paste.tom5454.com",
+  "logLevel": "info"
+}

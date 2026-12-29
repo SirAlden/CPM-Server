@@ -1,0 +1,26 @@
+plugins {
+    id 'java-library'
+}
+
+sourceSets {
+    stubs {
+        java.srcDirs = ['src/stubs/java']
+    }
+}
+
+dependencies {
+    compileOnly sourceSets.stubs.output
+    compileOnly 'org.spongepowered:mixin:0.8.5'
+    compileOnly 'org.ow2.asm:asm-tree:9.7'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('compileStubsJava')
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}

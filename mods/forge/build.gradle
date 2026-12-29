@@ -1,0 +1,34 @@
+sourceSets {
+    stubs {
+        java.srcDirs = ['src/stubs/java']
+    }
+}
+
+dependencies {
+    implementation project(':common')
+    compileOnly sourceSets.stubs.output
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('compileStubsJava')
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') {
+        expand 'version': project.version
+    }
+}
+
+jar {
+    archiveBaseName = 'cpm-redirect-forge-1.18.1+'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(project(':common').sourceSets.main.output)
+    manifest {
+        attributes(
+            'Implementation-Title': 'CPM Redirect (Forge)',
+            'Implementation-Version': project.version,
+            'MixinConfigs': 'cpm_redirect.mixins.json'
+        )
+    }
+}

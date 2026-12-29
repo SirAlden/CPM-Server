@@ -1,0 +1,202 @@
+{
+  "_comment": "DO NOT EDIT: FILE GENERATED FOR PELICAN PANEL",
+  "meta": {
+    "version": "PLCN_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-29T14:00:00+00:00",
+  "name": "CPM Raw Data Server",
+  "author": "cpm-raw-server@local",
+  "uuid": "7b9a4b40-2b35-4d91-9e14-6d719c204f18",
+  "description": "Custom server for Pelican Panel that serves and manages raw data for the Customizable Player Models (CPM) Minecraft mod. Compatible with the official CPM Paste-Site API (/raw/<id>, /api/connect, /api/session, /api/upload, /api/list, /api/update, /api/delete) plus drop-in static raw files (/static/<file>) and a built-in web dashboard.",
+  "tags": [
+    "minecraft",
+    "cpm",
+    "customizable-player-models",
+    "web",
+    "nodejs"
+  ],
+  "features": [],
+  "docker_images": {
+    "Node.js 22 (Recommended)": "ghcr.io/pelican-eggs/yolks:nodejs_22",
+    "Node.js 23": "ghcr.io/pelican-eggs/yolks:nodejs_23",
+    "Node.js 26": "ghcr.io/pelican-eggs/yolks:nodejs_26"
+  },
+  "file_denylist": [],
+  "startup": "if [[ \"${AUTO_UPDATE}\" == \"1\" ]] && [[ -d .git ]]; then git pull; fi; node src/index.js",
+  "config": {
+    "files": "{}",
+    "startup": "{\r\n    \"done\": \"CPM Raw Data Server ready on\"\r\n}",
+    "logs": "{}",
+    "stop": "stop"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\nset -e\n\nmkdir -p /mnt/server\ncd /mnt/server\n\necho \"[INSTALL] Preparing CPM Raw Data Server directory...\"\nmkdir -p data/pastes data/static data/deleted\n\nif [ -n \"${GIT_ADDRESS}\" ]; then\n  echo \"[INSTALL] Installing from Git repository: ${GIT_ADDRESS}\"\n  if [[ ${GIT_ADDRESS} != *.git ]]; then\n    GIT_ADDRESS=\"${GIT_ADDRESS}.git\"\n  fi\n\n  if [ -d .git ]; then\n    echo \"[INSTALL] Existing git repository found, pulling latest changes...\"\n    git pull\n  else\n    echo \"[INSTALL] Cloning repository...\"\n    if [ -n \"${GIT_BRANCH}\" ]; then\n      git clone --single-branch --branch \"${GIT_BRANCH}\" \"${GIT_ADDRESS}\" /tmp/cpm-repo\n    else\n      git clone \"${GIT_ADDRESS}\" /tmp/cpm-repo\n    fi\n    cp -a /tmp/cpm-repo/. /mnt/server/\n    rm -rf /tmp/cpm-repo\n  fi\nelse\n  echo \"[INSTALL] No GIT_ADDRESS configured.\"\n  echo \"[INSTALL] Upload the CPM-Server files (package.json and src/) into /home/container via Pelican File Manager or SFTP.\"\nfi\n\necho \"[INSTALL] Done!\"",
+      "container": "ghcr.io/pelican-eggs/installers:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Public URL",
+      "description": "External base URL where this server is reachable (e.g. https://cpm.yourdomain.com). Used in generated raw links and browser login URLs. Leave empty to infer from request headers.",
+      "env_variable": "PUBLIC_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Authentication Mode",
+      "description": "How CPM clients authenticate via /api/connect and /api/session: 'mojang' verifies against Mojang's session server (recommended for online-mode servers), 'offline' allows LAN/offline-mode clients without Mojang verification.",
+      "env_variable": "AUTH_MODE",
+      "default_value": "mojang",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:mojang,offline",
+      "field_type": "text"
+    },
+    {
+      "name": "Admin Token",
+      "description": "Secret token for the Admin API and Web Dashboard uploads/management. Leave empty to disable Admin API routes. Type 'gen-token' in the console to generate one.",
+      "env_variable": "ADMIN_TOKEN",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Max File Size (Bytes)",
+      "description": "Maximum allowed size per uploaded CPM paste/raw file in bytes (default: 2097152 = 2 MB).",
+      "env_variable": "MAX_FILE_SIZE",
+      "default_value": "2097152",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|min:1024",
+      "field_type": "text"
+    },
+    {
+      "name": "Max Files Per User",
+      "description": "Maximum number of pastes each Minecraft user may store via the CPM Paste API.",
+      "env_variable": "MAX_FILES_PER_USER",
+      "default_value": "50",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|min:1",
+      "field_type": "text"
+    },
+    {
+      "name": "Enable Web Dashboard",
+      "description": "Serve the built-in web UI at / (true or false).",
+      "env_variable": "ENABLE_WEB_UI",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Allow Public Listing",
+      "description": "Allow unauthenticated visitors to list stored pastes and static files via /api/public/list and the dashboard (true or false).",
+      "env_variable": "ALLOW_PUBLIC_LISTING",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Allowed Usernames",
+      "description": "Optional comma-separated whitelist of Minecraft usernames allowed to authenticate via /api/connect. Leave empty to allow all valid users.",
+      "env_variable": "ALLOWED_USERS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:1000",
+      "field_type": "text"
+    },
+    {
+      "name": "Mojang Session Server URL",
+      "description": "Session server base URL for 'mojang' auth mode. Keep default for official Minecraft, or point to an authlib-injector / custom session server.",
+      "env_variable": "MOJANG_SESSION_SERVER",
+      "default_value": "https://sessionserver.mojang.com",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "CORS Origin",
+      "description": "Value for the Access-Control-Allow-Origin HTTP header (default '*').",
+      "env_variable": "CORS_ORIGIN",
+      "default_value": "*",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Upstream Official Fallback",
+      "description": "When a requested /raw/<id> is not found locally, automatically pull it from the official CPM paste server(s) (true or false).",
+      "env_variable": "UPSTREAM_FALLBACK",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Auto-Save Mirrored Models",
+      "description": "Automatically store models pulled from the official CPM server into this server's local storage under the same ID so future requests never need upstream again (true or false).",
+      "env_variable": "UPSTREAM_AUTO_SAVE",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Upstream Source URLs",
+      "description": "Comma-separated official CPM paste server URLs to pull missing models from when Upstream Official Fallback is enabled.",
+      "env_variable": "UPSTREAM_URLS",
+      "default_value": "https://paste.tom5454.com,https://cf-paste.tom5454.com",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:500",
+      "field_type": "text"
+    },
+    {
+      "name": "Git Repository URL",
+      "description": "Optional Git repository URL to clone this server from during installation. Leave blank if uploading files manually via File Manager or SFTP.",
+      "env_variable": "GIT_ADDRESS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Git Branch",
+      "description": "Optional Git branch to clone when Git Repository URL is set.",
+      "env_variable": "GIT_BRANCH",
+      "default_value": "main",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:100",
+      "field_type": "text"
+    },
+    {
+      "name": "Auto Update on Start",
+      "description": "Run 'git pull' before starting the server if installed from a Git repository (1 = enabled, 0 = disabled).",
+      "env_variable": "AUTO_UPDATE",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:0,1",
+      "field_type": "text"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+name: Build CPM Redirect Mods
+
+on:
+  push:
+    paths:
+      - 'mods/**'
+      - '.github/workflows/build-mods.yml'
+  pull_request:
+    paths:
+      - 'mods/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Test & build Fabric, Forge, NeoForge, and Paper JARs
+        working-directory: mods
+        run: gradle test collectJars --no-daemon
+
+      - name: Upload built mod & plugin JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpm-redirect-jars
+          path: mods/dist/*.jar

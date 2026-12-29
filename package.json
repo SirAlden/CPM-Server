@@ -1,0 +1,22 @@
+{
+  "name": "cpm-raw-server",
+  "version": "1.0.0",
+  "description": "Custom Pelican Panel server for serving and managing raw data for the Customizable Player Models (CPM) Minecraft mod",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "minecraft",
+    "cpm",
+    "customizable-player-models",
+    "pelican-panel",
+    "paste-server"
+  ],
+  "license": "MIT"
+}

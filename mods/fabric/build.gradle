@@ -1,0 +1,23 @@
+dependencies {
+    implementation project(':common')
+    compileOnly 'net.fabricmc:fabric-loader:0.15.11'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+jar {
+    archiveBaseName = 'cpm-redirect-fabric-1.18.1+'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(project(':common').sourceSets.main.output)
+    manifest {
+        attributes(
+            'Implementation-Title': 'CPM Redirect (Fabric)',
+            'Implementation-Version': project.version
+        )
+    }
+}

@@ -1,0 +1,57 @@
+sourceSets {
+    stubs {
+        java.srcDirs = ['src/stubs/java']
+    }
+}
+
+dependencies {
+    implementation project(':common')
+    compileOnly sourceSets.stubs.output
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('compileStubsJava')
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand 'version': project.version
+    }
+}
+
+jar {
+    archiveBaseName = 'cpm-redirect-neoforge-1.20.5+'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(project(':common').sourceSets.main.output)
+    manifest {
+        attributes(
+            'Implementation-Title': 'CPM Redirect (NeoForge 1.20.5+)',
+            'Implementation-Version': project.version
+        )
+    }
+}
+
+tasks.register('legacyJar', Jar) {
+    dependsOn tasks.named('compileJava'), project(':common').tasks.named('classes')
+    archiveBaseName = 'cpm-redirect-neoforge-1.20.2-1.20.4'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(sourceSets.main.output) {
+        exclude 'META-INF/neoforge.mods.toml'
+    }
+    from(project(':common').sourceSets.main.output)
+    from('src/legacy/resources') {
+        expand 'version': project.version
+    }
+    manifest {
+        attributes(
+            'Implementation-Title': 'CPM Redirect (NeoForge 1.20.2-1.20.4)',
+            'Implementation-Version': project.version,
+            'MixinConfigs': 'cpm_redirect.mixins.json'
+        )
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('legacyJar')
+}
