@@ -3,25 +3,25 @@ loaderVersion="[1,)"
 license="MIT"
 
 [[mods]]
-modId="cpm_redirect"
+modId="cpm_custom_backend"
 version="${version}"
-displayName="CPM Redirect"
+displayName="CPM Custom Backend"
 authors="BrokenSatellite"
 displayURL="https://brokensatellite.net"
 description='''
-Redirects Customizable Player Models (CPM) paste & raw data requests to a configurable custom server URL.
-Defaults to https://paste.tom5454.com until changed in config/cpm-redirect.properties.
+Connects Customizable Player Models (CPM) paste & raw data requests to a configurable CPM Custom Backend server.
+Defaults to https://paste.tom5454.com until changed in config/cpm-custom-backend.properties.
 Website: https://brokensatellite.net
 '''
 
-[[dependencies.cpm_redirect]]
+[[dependencies.cpm_custom_backend]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.18.1,)"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.cpm_redirect]]
+[[dependencies.cpm_custom_backend]]
 modId="cpm"
 mandatory=false
 versionRange="[0,)"

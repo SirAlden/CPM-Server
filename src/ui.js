@@ -1,3 +1,5 @@
+import { formatByteSize } from './config.js';
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -11,6 +13,7 @@ export function renderDashboardHtml({
   baseUrl,
   authMode,
   maxFileSize,
+  adminMaxFileSize = maxFileSize,
   maxFilesPerUser,
   allowPublicListing,
   adminEnabled,
@@ -19,14 +22,15 @@ export function renderDashboardHtml({
 }) {
   const safeBaseUrl = escapeHtml(baseUrl);
   const safeAuthMode = escapeHtml(authMode);
-  const maxKb = Math.round(maxFileSize / 1024);
+  const maxLabel = escapeHtml(formatByteSize(maxFileSize));
+  const adminMaxLabel = escapeHtml(formatByteSize(adminMaxFileSize));
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CPM Raw Data Server</title>
+  <title>CPM Custom Backend</title>
   <style>
     :root {
       --bg: #0d1117;
@@ -111,19 +115,26 @@ export function renderDashboardHtml({
     .endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
     .ep { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font-size: 0.84rem; }
     .ep .label { color: var(--muted); font-size: 0.76rem; margin-bottom: 3px; }
+    .progress-wrap {
+      width: 100%; height: 8px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; overflow: hidden; margin-top: 10px;
+    }
+    .progress-bar {
+      height: 100%; width: 0%; background: var(--accent); transition: width 0.1s linear;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div>
-        <h1>CPM Raw Data Server</h1>
+        <h1>CPM Custom Backend</h1>
         <div class="subtitle">Custom paste &amp; raw model data host for Customizable Player Models (Minecraft)</div>
       </div>
       <div class="badges">
         <span class="badge ok">Status: <strong>Online</strong></span>
         <span class="badge">Auth: <strong>${safeAuthMode}</strong></span>
-        <span class="badge">Max Size: <strong>${maxKb} KB</strong></span>
+        <span class="badge">Max Size: <strong>${maxLabel}</strong>${adminMaxFileSize > maxFileSize ? ` (Admin: <strong>${adminMaxLabel}</strong>)` : ''}</span>
         <span class="badge">Max Files/User: <strong>${maxFilesPerUser}</strong></span>
         <span class="badge">Upstream Fallback: <strong>${upstreamFallback ? (upstreamAutoSave ? 'Auto-Mirror' : 'Proxy Only') : 'Off'}</strong></span>
       </div>
@@ -181,6 +192,9 @@ export function renderDashboardHtml({
       <div class="row" style="margin-top: 10px;">
         <button id="uploadBtn">Upload Raw Data</button>
         <button id="clearUploadBtn" class="secondary">Clear</button>
+      </div>
+      <div id="uploadProgressWrap" class="progress-wrap hidden">
+        <div id="uploadProgressBar" class="progress-bar"></div>
       </div>
       <div id="uploadStatus" class="status"></div>
     </section>
@@ -433,6 +447,28 @@ export function renderDashboardHtml({
       }
     }
 
+    function uploadWithProgress(url, headers, body, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url, true);
+        for (const [k, v] of Object.entries(headers)) {
+          xhr.setRequestHeader(k, v);
+        }
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && typeof onProgress === 'function') {
+            onProgress(ev.loaded, ev.total);
+          }
+        };
+        xhr.onload = () => {
+          let data = {};
+          try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+          resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+        };
+        xhr.onerror = () => reject(new Error('Network error during upload'));
+        xhr.send(body);
+      });
+    }
+
     async function handleUpload() {
       const fileName = $('fileNameInput').value.trim() || (state.selectedFile ? state.selectedFile.name : 'model.txt');
       const customId = $('customIdInput').value.trim();
@@ -448,35 +484,42 @@ export function renderDashboardHtml({
         return;
       }
 
+      const progressWrap = $('uploadProgressWrap');
+      const progressBar = $('uploadProgressBar');
+      progressWrap.classList.remove('hidden');
+      progressBar.style.width = '0%';
       setStatus($('uploadStatus'), 'Uploading...');
+
       try {
-        let res;
+        let endpoint;
+        let headers;
         if (state.mode === 'admin') {
           const qs = new URLSearchParams();
           if (fileName) qs.set('name', fileName);
           if (customId) qs.set('id', customId);
-          res = await fetch('/api/admin/pastes?' + qs.toString(), {
-            method: 'POST',
-            headers: {
-              'X-Admin-Token': state.adminToken,
-              'File-Name': fileName,
-            },
-            body,
-          });
+          endpoint = '/api/admin/pastes?' + qs.toString();
+          headers = {
+            'X-Admin-Token': state.adminToken,
+            'File-Name': fileName,
+          };
         } else {
-          res = await fetch('/api/upload', {
-            method: 'POST',
-            headers: {
-              Session: state.userSessionId,
-              'File-Name': fileName,
-            },
-            body,
-          });
+          endpoint = '/api/upload';
+          headers = {
+            Session: state.userSessionId,
+            'File-Name': fileName,
+          };
         }
 
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        const res = await uploadWithProgress(endpoint, headers, body, (loaded, total) => {
+          const pct = Math.min(100, Math.round((loaded / total) * 100));
+          progressBar.style.width = pct + '%';
+          setStatus($('uploadStatus'), 'Uploading... ' + pct + '% (' + formatBytes(loaded) + ' / ' + formatBytes(total) + ')');
+        });
 
+        const data = res.data || {};
+        if (!res.ok) throw new Error(data.error || ('Upload failed (HTTP ' + res.status + ')'));
+
+        progressBar.style.width = '100%';
         const url = data.rawUrl || (CONFIG.baseUrl + '/raw/' + encodeURIComponent(data.id));
         setStatus($('uploadStatus'), 'Uploaded! Raw URL: ' + url, 'ok');
         state.selectedFile = null;
@@ -487,6 +530,8 @@ export function renderDashboardHtml({
         await loadList();
       } catch (err) {
         setStatus($('uploadStatus'), err.message, 'err');
+      } finally {
+        setTimeout(() => progressWrap.classList.add('hidden'), 1500);
       }
     }
 

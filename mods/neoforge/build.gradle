@@ -21,12 +21,12 @@ processResources {
 }
 
 jar {
-    archiveBaseName = 'cpm-redirect-neoforge-1.20.5+'
+    archiveBaseName = 'cpm-custom-backend-neoforge-1.20.5+'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(project(':common').sourceSets.main.output)
     manifest {
         attributes(
-            'Implementation-Title': 'CPM Redirect (NeoForge 1.20.5+)',
+            'Implementation-Title': 'CPM Custom Backend (NeoForge 1.20.5+)',
             'Implementation-Version': project.version
         )
     }
@@ -34,7 +34,7 @@ jar {
 
 tasks.register('legacyJar', Jar) {
     dependsOn tasks.named('compileJava'), project(':common').tasks.named('classes')
-    archiveBaseName = 'cpm-redirect-neoforge-1.20.2-1.20.4'
+    archiveBaseName = 'cpm-custom-backend-neoforge-1.20.2-1.20.4'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(sourceSets.main.output) {
         exclude 'META-INF/neoforge.mods.toml'
@@ -45,9 +45,9 @@ tasks.register('legacyJar', Jar) {
     }
     manifest {
         attributes(
-            'Implementation-Title': 'CPM Redirect (NeoForge 1.20.2-1.20.4)',
+            'Implementation-Title': 'CPM Custom Backend (NeoForge 1.20.2-1.20.4)',
             'Implementation-Version': project.version,
-            'MixinConfigs': 'cpm_redirect.mixins.json'
+            'MixinConfigs': 'cpm_custom_backend.mixins.json'
         )
     }
 }

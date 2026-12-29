@@ -56,6 +56,11 @@ export function computeEtag(buffer) {
   return `"${hash}"`;
 }
 
+export function computeEtagFromSha256(sha256Hex) {
+  const hash = Buffer.from(String(sha256Hex), 'hex').toString('base64url').slice(0, 22);
+  return `"${hash}"`;
+}
+
 export class PasteStore {
   constructor(config) {
     this.config = config;
@@ -63,6 +68,7 @@ export class PasteStore {
     this.pastesDir = path.join(this.dataDir, 'pastes');
     this.staticDir = path.join(this.dataDir, 'static');
     this.deletedDir = path.join(this.dataDir, 'deleted');
+    this.tmpDir = path.join(this.dataDir, '.tmp');
     this.deletedAuditLogPath = path.join(this.deletedDir, 'audit.jsonl');
     this.indexPath = path.join(this.dataDir, 'index.json');
 
@@ -83,11 +89,24 @@ export class PasteStore {
     await fs.mkdir(this.pastesDir, { recursive: true });
     await fs.mkdir(this.staticDir, { recursive: true });
     await fs.mkdir(this.deletedDir, { recursive: true });
+    await fs.mkdir(this.tmpDir, { recursive: true });
+    await this._cleanupStaleTmpFiles();
     await this._loadIndex();
 
     this._cleanupTimer = setInterval(() => this.cleanupExpiredSessions(), 60_000);
     if (typeof this._cleanupTimer.unref === 'function') {
       this._cleanupTimer.unref();
+    }
+  }
+
+  async _cleanupStaleTmpFiles() {
+    try {
+      const entries = await fs.readdir(this.tmpDir);
+      await Promise.all(
+        entries.map((name) => fs.unlink(path.join(this.tmpDir, name)).catch(() => {}))
+      );
+    } catch {
+      // Ignore cleanup errors
     }
   }
 
@@ -264,6 +283,106 @@ export class PasteStore {
       if (err.code === 'ENOENT') return null;
       throw err;
     }
+  }
+
+  async getPasteFile(id) {
+    const meta = this.getPasteMeta(id);
+    if (!meta) return null;
+    const filePath = path.join(this.pastesDir, id);
+    try {
+      const stat = await fs.stat(filePath);
+      if (!stat.isFile()) return null;
+      const etag = meta.sha256
+        ? computeEtagFromSha256(meta.sha256)
+        : `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+      return { meta, filePath, size: stat.size, etag };
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async createPasteFromTempFile({
+    id,
+    name,
+    ownerUuid,
+    ownerName,
+    originalOwnerUuid = null,
+    originalOwnerName = null,
+    tempPath,
+    size,
+    sha256,
+    headerSample,
+    mirroredFrom = null,
+  }) {
+    const pasteId = id ? String(id).trim() : this.generatePasteId();
+    if (!isValidPasteId(pasteId)) {
+      await fs.unlink(tempPath).catch(() => {});
+      const err = new Error('Invalid paste ID format');
+      err.code = 'INVALID_ID';
+      throw err;
+    }
+    if (this.pastes.has(pasteId)) {
+      await fs.unlink(tempPath).catch(() => {});
+      const err = new Error(`Paste ID "${pasteId}" already exists`);
+      err.code = 'ALREADY_EXISTS';
+      throw err;
+    }
+
+    const sanitizedName = String(name || 'unnamed').replace(/[\r\n]/g, '').slice(0, 128) || 'unnamed';
+    const now = Date.now();
+    const contentType = detectContentType(headerSample, sanitizedName);
+    const filePath = path.join(this.pastesDir, pasteId);
+    await fs.rename(tempPath, filePath);
+
+    const meta = {
+      id: pasteId,
+      name: sanitizedName,
+      ownerUuid,
+      ownerName,
+      ...(originalOwnerUuid ? { originalOwnerUuid: String(originalOwnerUuid).trim() } : {}),
+      ...(originalOwnerName ? { originalOwnerName: String(originalOwnerName).trim() } : {}),
+      size,
+      createdAt: now,
+      updatedAt: now,
+      contentType,
+      sha256,
+      ...(mirroredFrom ? { mirroredFrom } : {}),
+    };
+
+    this.pastes.set(pasteId, meta);
+    await this._saveIndex();
+    return meta;
+  }
+
+  async updatePasteFromTempFile(id, { tempPath, size, sha256, headerSample, name }) {
+    const existing = this.getPasteMeta(id);
+    if (!existing) {
+      await fs.unlink(tempPath).catch(() => {});
+      return null;
+    }
+
+    const now = Date.now();
+    const nextName =
+      name !== undefined
+        ? String(name).replace(/[\r\n]/g, '').slice(0, 128) || existing.name
+        : existing.name;
+
+    const filePath = path.join(this.pastesDir, id);
+    await fs.rename(tempPath, filePath);
+
+    const updated = {
+      ...existing,
+      name: nextName,
+      size,
+      updatedAt: now,
+      contentType: detectContentType(headerSample, nextName),
+      sha256,
+    };
+
+    this.pastes.set(id, updated);
+    await this._saveIndex();
+    return updated;
   }
 
   async createPaste({
@@ -481,6 +600,26 @@ export class PasteStore {
     return { resolved, relative: segments.join('/') };
   }
 
+  async getDeletedPasteFile(archiveId) {
+    if (typeof archiveId !== 'string' || !/^[A-Za-z0-9._-]{4,140}$/.test(archiveId) || archiveId.includes('..')) {
+      return null;
+    }
+    const metaPath = path.join(this.deletedDir, `${archiveId}.meta.json`);
+    const dataPath = path.join(this.deletedDir, `${archiveId}.dat`);
+    try {
+      const meta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+      const stat = await fs.stat(dataPath);
+      if (!stat.isFile()) return null;
+      const etag = meta.sha256
+        ? computeEtagFromSha256(meta.sha256)
+        : `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+      return { meta, filePath: dataPath, size: stat.size, etag };
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
   async readStaticFile(relativePath) {
     const safe = this.resolveStaticPath(relativePath);
     if (!safe) return null;
@@ -497,6 +636,42 @@ export class PasteStore {
         updatedAt: Math.floor(stat.mtimeMs),
         contentType: detectContentType(data, name),
         data,
+      };
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+      throw err;
+    }
+  }
+
+  async getStaticFileInfo(relativePath) {
+    const safe = this.resolveStaticPath(relativePath);
+    if (!safe) return null;
+
+    try {
+      const stat = await fs.stat(safe.resolved);
+      if (!stat.isFile()) return null;
+
+      const sampleSize = Math.min(stat.size, 512);
+      const sample = Buffer.alloc(sampleSize);
+      if (sampleSize > 0) {
+        const fh = await fs.open(safe.resolved, 'r');
+        try {
+          await fh.read(sample, 0, sampleSize, 0);
+        } finally {
+          await fh.close();
+        }
+      }
+
+      const name = path.basename(safe.resolved);
+      const etag = `"s-${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+      return {
+        relative: safe.relative,
+        filePath: safe.resolved,
+        name,
+        size: stat.size,
+        updatedAt: Math.floor(stat.mtimeMs),
+        contentType: detectContentType(sample, name),
+        etag,
       };
     } catch (err) {
       if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;

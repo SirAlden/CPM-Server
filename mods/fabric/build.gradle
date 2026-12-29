@@ -11,12 +11,12 @@ processResources {
 }
 
 jar {
-    archiveBaseName = 'cpm-redirect-fabric-1.18.1+'
+    archiveBaseName = 'cpm-custom-backend-fabric-1.18.1+'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(project(':common').sourceSets.main.output)
     manifest {
         attributes(
-            'Implementation-Title': 'CPM Redirect (Fabric)',
+            'Implementation-Title': 'CPM Custom Backend (Fabric)',
             'Implementation-Version': project.version
         )
     }

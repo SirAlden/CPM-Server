@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "cpm_redirect",
+  "id": "cpm_custom_backend",
   "version": "${version}",
-  "name": "CPM Redirect",
-  "description": "Redirects Customizable Player Models (CPM) paste & raw data requests to a configurable custom server URL (defaults to the original CPM server until changed). Website: https://brokensatellite.net",
+  "name": "CPM Custom Backend",
+  "description": "Connects Customizable Player Models (CPM) paste & raw data requests to a configurable CPM Custom Backend server (defaults to the original CPM server until changed). Website: https://brokensatellite.net",
   "authors": [
     "BrokenSatellite"
   ],
@@ -21,7 +21,7 @@
     ]
   },
   "mixins": [
-    "cpm_redirect.mixins.json"
+    "cpm_custom_backend.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.14.0",

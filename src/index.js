@@ -1,4 +1,4 @@
-import { loadConfig } from './config.js';
+import { formatByteSize, loadConfig } from './config.js';
 import { attachConsole } from './console.js';
 import { createCpmServer } from './server.js';
 import { PasteStore } from './store.js';
@@ -20,7 +20,7 @@ async function main() {
     if (consoleInterface) consoleInterface.close();
     store.close();
     server.close(() => {
-      console.log('[INFO] CPM Raw Data Server stopped cleanly.');
+      console.log('[INFO] CPM Custom Backend stopped cleanly.');
       process.exit(0);
     });
     // Force exit if connections hang
@@ -38,13 +38,13 @@ async function main() {
     const stats = await store.getStats();
     const displayUrl = config.publicUrl || `http://${config.host}:${config.port}`;
     console.log('============================================================');
-    console.log('  Customizable Player Models (CPM) Raw Data Server');
+    console.log('  CPM Custom Backend (Customizable Player Models)');
     console.log('============================================================');
     console.log(`  Bind Address   : http://${config.host}:${config.port}`);
     console.log(`  Public URL     : ${displayUrl}`);
     console.log(`  Data Directory : ${config.dataDir}`);
     console.log(`  Auth Mode      : ${config.authMode}`);
-    console.log(`  Max File Size  : ${Math.round(config.maxFileSize / 1024)} KB`);
+    console.log(`  Max File Size  : ${formatByteSize(config.maxFileSize)} (Admin: ${formatByteSize(config.adminMaxFileSize)})`);
     console.log(`  Max Files/User : ${config.maxFilesPerUser}`);
     console.log(`  Admin API      : ${config.adminToken ? 'Enabled' : 'Disabled (set ADMIN_TOKEN)'}`);
     console.log(`  Web Dashboard  : ${config.enableWebUi ? 'Enabled' : 'Disabled'}`);
@@ -56,7 +56,7 @@ async function main() {
     );
     console.log('============================================================');
     // Startup marker matched by Pelican Panel Egg config.startup.done
-    console.log(`CPM Raw Data Server ready on http://${config.host}:${config.port}`);
+    console.log(`CPM Custom Backend ready on http://${config.host}:${config.port}`);
 
     consoleInterface = attachConsole({
       store,
@@ -67,6 +67,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`[FATAL] Failed to start CPM Raw Data Server: ${err.stack || err.message}`);
+  console.error(`[FATAL] Failed to start CPM Custom Backend: ${err.stack || err.message}`);
   process.exit(1);
 });

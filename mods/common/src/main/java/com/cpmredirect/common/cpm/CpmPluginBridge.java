@@ -21,10 +21,10 @@ import java.util.function.BiConsumer;
  * Works identically on Fabric, Quilt, Forge, NeoForge, and Paper/Spigot across MC 1.18.1 - 26.x+.
  */
 public final class CpmPluginBridge {
-    public static final String CHANNEL_ID = "cpm_redirect_enforce";
+    public static final String CHANNEL_ID = "cpm_custom_backend_enforce";
 
     private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "cpm-redirect-enforcement");
+        Thread t = new Thread(r, "cpm-custom-backend-enforcement");
         t.setDaemon(true);
         return t;
     });
@@ -70,12 +70,12 @@ public final class CpmPluginBridge {
             Method reg = findMethod(clientApi.getClass(), "registerPluginMessage", String.class, BiConsumer.class, boolean.class);
             if (reg != null) {
                 clientMessageSender = reg.invoke(clientApi, CHANNEL_ID, handler, false);
-                CpmRedirectConfig.log("[CPM-Redirect] Registered client enforcement channel: " + CHANNEL_ID);
+                CpmRedirectConfig.log("[CPM-Custom-Backend] Registered client enforcement channel: " + CHANNEL_ID);
             } else {
-                CpmRedirectConfig.log("[CPM-Redirect] Client CPM API does not expose registerPluginMessage (requires CPM 0.6.1+).");
+                CpmRedirectConfig.log("[CPM-Custom-Backend] Client CPM API does not expose registerPluginMessage (requires CPM 0.6.1+).");
             }
         } catch (Exception e) {
-            CpmRedirectConfig.log("[CPM-Redirect] Could not register client enforcement channel: " + e.getMessage());
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Could not register client enforcement channel: " + e.getMessage());
         }
     }
 
@@ -98,7 +98,7 @@ public final class CpmPluginBridge {
                     BiConsumer<Object, Object> handler = CpmPluginBridge::handleClientMessageOnServer;
                     serverMessageSender = regWithClass.invoke(commonApi, playerClass, CHANNEL_ID, handler);
                     serverUsesPlayerObject = true;
-                    CpmRedirectConfig.log("[CPM-Redirect] Registered server enforcement channel ("
+                    CpmRedirectConfig.log("[CPM-Custom-Backend] Registered server enforcement channel ("
                             + playerClass.getSimpleName() + "): " + CHANNEL_ID);
                     return;
                 }
@@ -110,10 +110,10 @@ public final class CpmPluginBridge {
                 BiConsumer<Object, Object> handler = CpmPluginBridge::handleClientMessageOnServer;
                 serverMessageSender = regUuid.invoke(commonApi, CHANNEL_ID, handler);
                 serverUsesPlayerObject = false;
-                CpmRedirectConfig.log("[CPM-Redirect] Registered server enforcement channel (UUID): " + CHANNEL_ID);
+                CpmRedirectConfig.log("[CPM-Custom-Backend] Registered server enforcement channel (UUID): " + CHANNEL_ID);
             }
         } catch (Exception e) {
-            CpmRedirectConfig.log("[CPM-Redirect] Could not register server enforcement channel: " + e.getMessage());
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Could not register server enforcement channel: " + e.getMessage());
         }
     }
 
@@ -130,11 +130,11 @@ public final class CpmPluginBridge {
             Object tag = createNbtTag();
             if (tag == null) return;
             nbtSetString(tag, "type", "hello");
-            nbtSetString(tag, "version", "1.0.0");
+            nbtSetString(tag, "version", "1.0.1");
             nbtSetBoolean(tag, "allowEnforcement", local.allowServerEnforcement);
             boolean sent = sendClientMessage(tag);
             if (local.debugLogging) {
-                CpmRedirectConfig.log("[CPM-Redirect] Sent enforcement HELLO to server (sent=" + sent + ")");
+                CpmRedirectConfig.log("[CPM-Custom-Backend] Sent enforcement HELLO to server (sent=" + sent + ")");
             }
         }, 1500L, TimeUnit.MILLISECONDS);
     }
@@ -228,13 +228,13 @@ public final class CpmPluginBridge {
                         if (latest.onlyEnforceCpmClients && !clientHasCpm) {
                             if (latest.debugLogging) {
                                 CpmRedirectConfig.log(
-                                        "[CPM-Redirect] Player " + key
+                                        "[CPM-Custom-Backend] Player " + key
                                                 + " does not have CPM installed; allowing join (onlyEnforceCpmClients=true)."
                                 );
                             }
                         } else {
                             CpmRedirectConfig.log(
-                                    "[CPM-Redirect] Player " + key + " did not acknowledge enforced paste server within "
+                                    "[CPM-Custom-Backend] Player " + key + " did not acknowledge enforced paste server within "
                                             + latest.enforcementTimeoutSeconds + "s; disconnecting."
                             );
                             kickPlayer(player, latest.kickMessage);
@@ -279,12 +279,12 @@ public final class CpmPluginBridge {
             if (accepted) {
                 verifiedPlayers.put(key, Boolean.TRUE);
                 if (cfg.debugLogging) {
-                    CpmRedirectConfig.log("[CPM-Redirect] Client acknowledged enforced paste server: " + key);
+                    CpmRedirectConfig.log("[CPM-Custom-Backend] Client acknowledged enforced paste server: " + key);
                 }
             } else {
                 verifiedPlayers.put(key, Boolean.FALSE);
                 Object targetPlayer = (pv != null && pv.playerObj != null) ? pv.playerObj : playerOrUuid;
-                CpmRedirectConfig.log("[CPM-Redirect] Client refused enforced paste server (" + key
+                CpmRedirectConfig.log("[CPM-Custom-Backend] Client refused enforced paste server (" + key
                         + "); CPM force-disabled on client (vanilla skins only).");
                 resetPlayerModelOnServer(targetPlayer);
                 if (cfg.enforceServerRedirect && cfg.requireClientMod) {
@@ -352,7 +352,7 @@ public final class CpmPluginBridge {
             }
         } catch (Exception e) {
             if (CpmRedirectConfig.get().debugLogging) {
-                CpmRedirectConfig.log("[CPM-Redirect] sendMessage failed: " + e.getMessage());
+                CpmRedirectConfig.log("[CPM-Custom-Backend] sendMessage failed: " + e.getMessage());
             }
         }
         return false;
@@ -369,7 +369,7 @@ public final class CpmPluginBridge {
             }
         } catch (Exception e) {
             if (CpmRedirectConfig.get().debugLogging) {
-                CpmRedirectConfig.log("[CPM-Redirect] sendMessageTo failed: " + e.getMessage());
+                CpmRedirectConfig.log("[CPM-Custom-Backend] sendMessageTo failed: " + e.getMessage());
             }
         }
         return false;
@@ -478,9 +478,9 @@ public final class CpmPluginBridge {
                     }
                 }
             }
-            CpmRedirectConfig.log("[CPM-Redirect] Unable to auto-kick player on this MC runtime; please kick manually if needed.");
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Unable to auto-kick player on this MC runtime; please kick manually if needed.");
         } catch (Exception e) {
-            CpmRedirectConfig.log("[CPM-Redirect] Failed to disconnect unverified player: " + e.getMessage());
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Failed to disconnect unverified player: " + e.getMessage());
         }
     }
 

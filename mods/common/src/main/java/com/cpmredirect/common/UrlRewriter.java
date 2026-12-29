@@ -51,7 +51,7 @@ public final class UrlRewriter {
             if (normalized.equalsIgnoreCase(match)) {
                 String target = isFallback ? config.fallbackUrl : config.redirectUrl;
                 if (config.debugLogging) {
-                    CpmRedirectConfig.log("[CPM-Redirect] Base URL: " + originalBaseUrl + " -> " + target);
+                    CpmRedirectConfig.log("[CPM-Custom-Backend] Base URL: " + originalBaseUrl + " -> " + target);
                 }
                 return target;
             }
@@ -85,11 +85,11 @@ public final class UrlRewriter {
                 try {
                     URL target = URI.create(rewritten).toURL();
                     if (config.debugLogging) {
-                        CpmRedirectConfig.log("[CPM-Redirect] Request URL: " + raw + " -> " + rewritten);
+                        CpmRedirectConfig.log("[CPM-Custom-Backend] Request URL: " + raw + " -> " + rewritten);
                     }
                     return target;
                 } catch (IllegalArgumentException | MalformedURLException e) {
-                    CpmRedirectConfig.log("[CPM-Redirect] Invalid redirectUrl \""
+                    CpmRedirectConfig.log("[CPM-Custom-Backend] Invalid redirectUrl \""
                             + config.redirectUrl + "\": " + e.getMessage());
                     return originalUrl;
                 }

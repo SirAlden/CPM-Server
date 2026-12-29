@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * Zero-dependency configuration loader for CPM Redirect.
+ * Zero-dependency configuration loader for CPM Custom Backend.
  *
- * Writes a documented default config file at {@code config/cpm-redirect.properties}
+ * Writes a documented default config file at {@code config/cpm-custom-backend.properties}
  * pointing to the original CPM paste server URLs until changed by the user.
  */
 public final class CpmRedirectConfig {
@@ -23,11 +23,11 @@ public final class CpmRedirectConfig {
     public static final String DEFAULT_FALLBACK_URL = "https://cf-paste.tom5454.com";
     public static final String DEFAULT_MATCH_URLS = DEFAULT_PRIMARY_URL + "," + DEFAULT_FALLBACK_URL;
     public static final String DEFAULT_KICK_MESSAGE =
-            "This server enforces a custom CPM paste server. Install CPM Redirect (https://brokensatellite.net) with allowServerEnforcement=true.";
+            "This server enforces a CPM Custom Backend server. Install CPM Custom Backend (https://brokensatellite.net) with allowServerEnforcement=true.";
 
     private static final long RELOAD_CHECK_INTERVAL_MS = 2_000L;
 
-    private static volatile Path configPath = Paths.get("config", "cpm-redirect.properties");
+    private static volatile Path configPath = Paths.get("config", "cpm-custom-backend.properties");
     private static volatile ConfigData cached;
     private static volatile long lastCheckedMs = 0L;
     private static volatile long lastModifiedMs = -1L;
@@ -179,7 +179,7 @@ public final class CpmRedirectConfig {
                 cached = readConfig(path);
                 lastModifiedMs = mtime;
             } catch (IOException e) {
-                log("[CPM-Redirect] Failed to load config at " + path + ": " + e.getMessage());
+                log("[CPM-Custom-Backend] Failed to load config at " + path + ": " + e.getMessage());
                 if (cached == null) {
                     cached = defaultData();
                 }
@@ -267,14 +267,14 @@ public final class CpmRedirectConfig {
         );
 
         if (data.redirectActive) {
-            log("[CPM-Redirect] Active local redirect: " + data.redirectUrl
+            log("[CPM-Custom-Backend] Active local redirect: " + data.redirectUrl
                     + " (fallback: " + data.fallbackUrl + ")");
         } else if (data.debugLogging) {
-            log("[CPM-Redirect] Using default CPM paste server (" + DEFAULT_PRIMARY_URL + ")");
+            log("[CPM-Custom-Backend] Using default CPM paste server (" + DEFAULT_PRIMARY_URL + ")");
         }
 
         if (data.enforceServerRedirect) {
-            log("[CPM-Redirect] Server paste enforcement ENABLED -> " + data.redirectUrl
+            log("[CPM-Custom-Backend] Server paste enforcement ENABLED -> " + data.redirectUrl
                     + " (requireClientMod=" + data.requireClientMod
                     + ", onlyEnforceCpmClients=" + data.onlyEnforceCpmClients + ")");
         }
@@ -290,9 +290,9 @@ public final class CpmRedirectConfig {
 
         String content = ""
                 + "# ====================================================================\n"
-                + "# CPM Redirect Configuration (by BrokenSatellite - brokensatellite.net)\n"
-                + "# Redirects Customizable Player Models (CPM) paste & raw data requests\n"
-                + "# to a custom server (such as your Pelican Panel CPM Raw Data Server).\n"
+                + "# CPM Custom Backend Configuration (by BrokenSatellite - brokensatellite.net)\n"
+                + "# Connects Customizable Player Models (CPM) paste & raw data requests\n"
+                + "# to your CPM Custom Backend server.\n"
                 + "# ====================================================================\n"
                 + "\n"
                 + "# Primary paste server base URL.\n"
@@ -318,7 +318,7 @@ public final class CpmRedirectConfig {
                 + "allowServerEnforcement=true\n"
                 + "\n"
                 + "# [SERVER] Push this server's redirectUrl to all connecting players with\n"
-                + "# CPM Redirect installed (requires CPM 0.6.1+ on both server and client).\n"
+                + "# CPM Custom Backend installed (requires CPM 0.6.1+ on both server and client).\n"
                 + "enforceServerRedirect=false\n"
                 + "\n"
                 + "# [SERVER] Strict enforcement: if true (and enforceServerRedirect=true),\n"
@@ -327,7 +327,7 @@ public final class CpmRedirectConfig {
                 + "\n"
                 + "# [SERVER] When true (default), requireClientMod only applies to players who\n"
                 + "# actually have CPM installed—pure vanilla clients without CPM can join freely.\n"
-                + "# Set to false to require CPM Redirect from every connecting player.\n"
+                + "# Set to false to require CPM Custom Backend from every connecting player.\n"
                 + "onlyEnforceCpmClients=true\n"
                 + "\n"
                 + "# [SERVER] Grace period in seconds to wait for client ACK before kicking.\n"

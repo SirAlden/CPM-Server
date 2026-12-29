@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Mixin config plugin that initializes config/cpm-redirect.properties early
+ * Mixin config plugin that initializes config/cpm-custom-backend.properties early
  * and only applies CPM mixins when Customizable Player Models is actually installed.
  */
 public class CpmRedirectMixinPlugin implements IMixinConfigPlugin {
@@ -27,7 +27,7 @@ public class CpmRedirectMixinPlugin implements IMixinConfigPlugin {
 
         if (!cpmPresent) {
             CpmRedirectConfig.log(
-                    "[CPM-Redirect] Customizable Player Models (CPM) was not detected; mixins disabled."
+                    "[CPM-Custom-Backend] Customizable Player Models (CPM) was not detected; mixins disabled."
             );
         }
     }

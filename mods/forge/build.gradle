@@ -21,14 +21,14 @@ processResources {
 }
 
 jar {
-    archiveBaseName = 'cpm-redirect-forge-1.18.1+'
+    archiveBaseName = 'cpm-custom-backend-forge-1.18.1+'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(project(':common').sourceSets.main.output)
     manifest {
         attributes(
-            'Implementation-Title': 'CPM Redirect (Forge)',
+            'Implementation-Title': 'CPM Custom Backend (Forge)',
             'Implementation-Version': project.version,
-            'MixinConfigs': 'cpm_redirect.mixins.json'
+            'MixinConfigs': 'cpm_custom_backend.mixins.json'
         )
     }
 }

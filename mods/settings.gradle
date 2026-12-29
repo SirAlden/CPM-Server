@@ -1,4 +1,4 @@
-rootProject.name = 'cpm-redirect'
+rootProject.name = 'cpm-custom-backend'
 
 include 'common'
 include 'fabric'

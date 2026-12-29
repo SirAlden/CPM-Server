@@ -6,7 +6,7 @@ import com.tom.cpm.api.IClientAPI;
 import com.tom.cpm.api.ICommonAPI;
 
 /**
- * Official CPM Plugin entrypoint for CPM Redirect.
+ * Official CPM Plugin entrypoint for CPM Custom Backend.
  *
  * - Discovered automatically on Forge & NeoForge via @CPMPlugin.
  * - Registered on Fabric & Quilt via the "cpmapi" entrypoint in fabric.mod.json.
@@ -25,6 +25,6 @@ public class CpmRedirectCpmPlugin implements ICPMPlugin {
 
     @Override
     public String getOwnerModId() {
-        return "cpm_redirect";
+        return "cpm_custom_backend";
     }
 }

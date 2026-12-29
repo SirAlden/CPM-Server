@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Rewrites PasteClient's base URL and fallback URL upon instantiation when a custom
- * redirectUrl is configured in config/cpm-redirect.properties.
+ * redirectUrl is configured in config/cpm-custom-backend.properties.
  */
 @Pseudo
 @Mixin(targets = "com.tom.cpm.shared.paste.PasteClient", remap = false)

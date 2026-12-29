@@ -1,7 +1,7 @@
 {
-  "name": "cpm-raw-server",
-  "version": "1.0.0",
-  "description": "Custom Pelican Panel server for serving and managing raw data for the Customizable Player Models (CPM) Minecraft mod",
+  "name": "cpm-custom-backend",
+  "version": "1.0.1",
+  "description": "CPM Custom Backend — custom Pelican Panel server for serving and managing raw data for the Customizable Player Models (CPM) Minecraft mod",
   "type": "module",
   "main": "src/index.js",
   "engines": {

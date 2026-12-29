@@ -1,11 +1,15 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import http from 'node:http';
+import path from 'node:path';
 import { computeCpmServerId, offlineUuidForName, verifyMojangSession } from './mojang.js';
 import { computeEtag, isValidPasteId } from './store.js';
 import { renderDashboardHtml } from './ui.js';
 import { UpstreamMirror } from './upstream.js';
 
 const USERNAME_RE = /^[A-Za-z0-9_]{1,32}$/;
+const JAVA_MAX_INT = 2147483647;
 
 class RateLimiter {
   constructor(windowMs, maxRequests) {
@@ -127,6 +131,111 @@ function readBody(req, maxBytes) {
   });
 }
 
+/**
+ * Streams an incoming HTTP upload directly to a temporary file on disk while computing
+ * SHA-256 and enforcing maxBytes—handles large uploads (tens/hundreds of MB) with minimal RAM.
+ */
+function streamBodyToTempFile(req, tempDir, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const contentLengthHeader = req.headers['content-length'];
+    if (contentLengthHeader !== undefined) {
+      const declared = Number.parseInt(String(contentLengthHeader), 10);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        const err = new Error(`Payload exceeds max size of ${maxBytes} bytes`);
+        err.code = 'PAYLOAD_TOO_LARGE';
+        reject(err);
+        return;
+      }
+    }
+
+    const tmpName = `upload-${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.tmp`;
+    const tempPath = path.join(tempDir, tmpName);
+    const ws = fs.createWriteStream(tempPath);
+    const hash = crypto.createHash('sha256');
+    const sampleChunks = [];
+    let sampleBytes = 0;
+    let total = 0;
+    let settled = false;
+
+    const cleanupAndFail = (err) => {
+      if (settled) return;
+      settled = true;
+      ws.destroy();
+      fsp.unlink(tempPath).catch(() => {});
+      reject(err);
+    };
+
+    ws.on('error', cleanupAndFail);
+
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        const err = new Error(`Payload exceeds max size of ${maxBytes} bytes`);
+        err.code = 'PAYLOAD_TOO_LARGE';
+        cleanupAndFail(err);
+        req.destroy();
+        return;
+      }
+      hash.update(chunk);
+      if (sampleBytes < 512) {
+        const need = 512 - sampleBytes;
+        const slice = chunk.length <= need ? chunk : chunk.subarray(0, need);
+        sampleChunks.push(slice);
+        sampleBytes += slice.length;
+      }
+      if (!ws.write(chunk)) {
+        req.pause();
+        ws.once('drain', () => {
+          if (!settled) req.resume();
+        });
+      }
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      ws.end();
+    });
+
+    ws.on('finish', () => {
+      if (settled) return;
+      settled = true;
+      resolve({
+        tempPath,
+        size: total,
+        sha256: hash.digest('hex'),
+        headerSample: Buffer.concat(sampleChunks, sampleBytes),
+      });
+    });
+
+    req.on('error', cleanupAndFail);
+    req.on('aborted', () => cleanupAndFail(new Error('Request aborted')));
+  });
+}
+
+function parseByteRange(rangeHeader, totalSize) {
+  if (typeof rangeHeader !== 'string' || !rangeHeader.startsWith('bytes=')) return null;
+  const spec = rangeHeader.slice(6).split(',')[0].trim();
+  const match = /^(\d*)-(\d*)$/.exec(spec);
+  if (!match) return 'invalid';
+  let start = match[1] === '' ? null : Number.parseInt(match[1], 10);
+  let end = match[2] === '' ? null : Number.parseInt(match[2], 10);
+
+  if (start === null && end === null) return 'invalid';
+  if (start === null) {
+    // Suffix range: last `end` bytes
+    const suffix = end;
+    if (!Number.isFinite(suffix) || suffix <= 0) return 'invalid';
+    start = Math.max(0, totalSize - suffix);
+    end = totalSize - 1;
+  } else {
+    if (!Number.isFinite(start) || start >= totalSize) return 'invalid';
+    end = end === null || !Number.isFinite(end) ? totalSize - 1 : Math.min(end, totalSize - 1);
+  }
+  if (start > end || start < 0) return 'invalid';
+  return { start, end };
+}
+
 function safeDecodeURIComponent(str) {
   try {
     return decodeURIComponent(str);
@@ -207,6 +316,72 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
     } else {
       res.end(data);
     }
+  };
+
+  const sendRawFile = (
+    req,
+    res,
+    { filePath, size, etag, contentType, name, pasteId, ownerUuid, ownerName, updatedAt, download, source }
+  ) => {
+    applyCors(res);
+    res.setHeader('ETag', etag);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (pasteId) res.setHeader('X-CPM-Paste-Id', pasteId);
+    if (source) res.setHeader('X-CPM-Source', source);
+    if (ownerUuid && ownerUuid !== 'upstream:mirror') res.setHeader('X-CPM-Owner-UUID', ownerUuid);
+    if (ownerName && ownerName !== 'upstream-mirror') res.setHeader('X-CPM-Owner-Name', ownerName);
+    if (updatedAt) res.setHeader('Last-Modified', new Date(updatedAt).toUTCString());
+
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
+
+    const headers = {
+      'Content-Type': contentType || 'text/plain; charset=utf-8',
+    };
+    if (download) {
+      const safeFilename = String(name || pasteId || 'cpm-data.txt').replace(/["\\\r\n]/g, '_');
+      headers['Content-Disposition'] = `attachment; filename="${safeFilename}"`;
+    }
+
+    const range = size > 0 ? parseByteRange(req.headers.range, size) : null;
+    if (range === 'invalid') {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      res.end();
+      return;
+    }
+
+    let statusCode = 200;
+    let streamOpts;
+    if (range) {
+      statusCode = 206;
+      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`;
+      headers['Content-Length'] = range.end - range.start + 1;
+      streamOpts = { start: range.start, end: range.end };
+    } else {
+      headers['Content-Length'] = size;
+    }
+
+    res.writeHead(statusCode, headers);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+
+    const stream = fs.createReadStream(filePath, streamOpts);
+    stream.on('error', (err) => {
+      logger.error(`[STREAM] Failed streaming ${filePath}: ${err.message}`);
+      if (!res.headersSent) {
+        sendCpmError(res, 500, 'Failed reading stored file', 'error.cpm.paste.internalError');
+      } else {
+        res.destroy(err);
+      }
+    });
+    stream.pipe(res);
   };
 
   const isAdminRequest = (req) => {
@@ -305,7 +480,7 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
       if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
         if (!config.enableWebUi) {
           sendJson(res, 200, {
-            service: 'CPM Raw Data Server',
+            service: 'CPM Custom Backend',
             status: 'ok',
             endpoints: {
               raw: '/raw/<paste_id>',
@@ -321,6 +496,7 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           baseUrl: getBaseUrl(req, config),
           authMode: config.authMode,
           maxFileSize: config.maxFileSize,
+          adminMaxFileSize: config.adminMaxFileSize,
           maxFilesPerUser: config.maxFilesPerUser,
           allowPublicListing: config.allowPublicListing,
           adminEnabled: Boolean(config.adminToken),
@@ -348,34 +524,38 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
 
         const download = parsedUrl.searchParams.get('download') === '1';
 
-        // 1. Check uploaded paste store first
+        // 1. Check uploaded paste store first (stream directly from disk)
         if (isValidPasteId(rawRest)) {
-          const paste = await store.readPasteData(rawRest);
-          if (paste) {
-            sendRaw(req, res, {
-              data: paste.data,
-              contentType: paste.meta.contentType,
-              name: paste.meta.name,
-              pasteId: paste.meta.id,
-              ownerUuid: paste.meta.originalOwnerUuid || paste.meta.ownerUuid,
-              ownerName: paste.meta.originalOwnerName || paste.meta.ownerName,
-              updatedAt: paste.meta.updatedAt,
+          const pasteFile = await store.getPasteFile(rawRest);
+          if (pasteFile) {
+            sendRawFile(req, res, {
+              filePath: pasteFile.filePath,
+              size: pasteFile.size,
+              etag: pasteFile.etag,
+              contentType: pasteFile.meta.contentType,
+              name: pasteFile.meta.name,
+              pasteId: pasteFile.meta.id,
+              ownerUuid: pasteFile.meta.originalOwnerUuid || pasteFile.meta.ownerUuid,
+              ownerName: pasteFile.meta.originalOwnerName || pasteFile.meta.ownerName,
+              updatedAt: pasteFile.meta.updatedAt,
               download,
-              source: paste.meta.mirroredFrom ? 'local-mirrored' : 'local',
+              source: pasteFile.meta.mirroredFrom ? 'local-mirrored' : 'local',
             });
             return;
           }
         }
 
-        // 2. Fallback to drop-in static files in data/static/
-        const staticFile = await store.readStaticFile(rawRest);
-        if (staticFile) {
-          sendRaw(req, res, {
-            data: staticFile.data,
-            contentType: staticFile.contentType,
-            name: staticFile.name,
-            pasteId: staticFile.relative,
-            updatedAt: staticFile.updatedAt,
+        // 2. Fallback to drop-in static files in data/static/ (stream directly from disk)
+        const staticInfo = await store.getStaticFileInfo(rawRest);
+        if (staticInfo) {
+          sendRawFile(req, res, {
+            filePath: staticInfo.filePath,
+            size: staticInfo.size,
+            etag: staticInfo.etag,
+            contentType: staticInfo.contentType,
+            name: staticInfo.name,
+            pasteId: staticInfo.relative,
+            updatedAt: staticInfo.updatedAt,
             download,
             source: 'static',
           });
@@ -417,17 +597,33 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             ownerHint,
           });
           if (upstream) {
-            sendRaw(req, res, {
-              data: upstream.data,
-              contentType: upstream.contentType,
-              name: upstream.name,
-              pasteId: upstream.pasteId,
-              ownerUuid: upstream.ownerUuid,
-              ownerName: upstream.ownerName,
-              updatedAt: upstream.updatedAt,
-              download,
-              source: upstream.mirrored ? 'upstream-mirrored' : 'upstream-proxied',
-            });
+            if (upstream.filePath) {
+              sendRawFile(req, res, {
+                filePath: upstream.filePath,
+                size: upstream.size,
+                etag: upstream.etag,
+                contentType: upstream.contentType,
+                name: upstream.name,
+                pasteId: upstream.pasteId,
+                ownerUuid: upstream.ownerUuid,
+                ownerName: upstream.ownerName,
+                updatedAt: upstream.updatedAt,
+                download,
+                source: upstream.mirrored ? 'upstream-mirrored' : 'upstream-proxied',
+              });
+            } else {
+              sendRaw(req, res, {
+                data: upstream.data,
+                contentType: upstream.contentType,
+                name: upstream.name,
+                pasteId: upstream.pasteId,
+                ownerUuid: upstream.ownerUuid,
+                ownerName: upstream.ownerName,
+                updatedAt: upstream.updatedAt,
+                download,
+                source: upstream.mirrored ? 'upstream-mirrored' : 'upstream-proxied',
+              });
+            }
             return;
           }
         }
@@ -443,18 +639,21 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           sendCpmError(res, 400, 'Invalid file path', 'error.cpm.paste.invalidId');
           return;
         }
-        const staticFile = await store.readStaticFile(rel);
-        if (!staticFile) {
+        const staticInfo = await store.getStaticFileInfo(rel);
+        if (!staticInfo) {
           sendCpmError(res, 404, 'Static raw file not found', 'error.cpm.paste.notFound');
           return;
         }
-        sendRaw(req, res, {
-          data: staticFile.data,
-          contentType: staticFile.contentType,
-          name: staticFile.name,
-          pasteId: staticFile.relative,
-          updatedAt: staticFile.updatedAt,
+        sendRawFile(req, res, {
+          filePath: staticInfo.filePath,
+          size: staticInfo.size,
+          etag: staticInfo.etag,
+          contentType: staticInfo.contentType,
+          name: staticInfo.name,
+          pasteId: staticInfo.relative,
+          updatedAt: staticInfo.updatedAt,
           download: parsedUrl.searchParams.get('download') === '1',
+          source: 'static',
         });
         return;
       }
@@ -570,7 +769,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
 
         const userFiles = store.listByOwner(session.uuid);
         sendJson(res, 200, {
-          maxSize: config.maxFileSize,
+          // Clamp to Java signed 32-bit int max so CPM PasteClient's intValue() never overflows
+          maxSize: Math.min(config.maxFileSize, JAVA_MAX_INT),
           maxFiles: config.maxFilesPerUser,
           files: userFiles.map((f) => ({
             id: f.id,
@@ -597,9 +797,9 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           return;
         }
 
-        let body;
+        let upload;
         try {
-          body = await readBody(req, config.maxFileSize);
+          upload = await streamBodyToTempFile(req, store.tmpDir, config.maxFileSize);
         } catch (err) {
           if (err.code === 'PAYLOAD_TOO_LARGE') {
             sendCpmError(
@@ -613,7 +813,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           throw err;
         }
 
-        if (body.length === 0) {
+        if (upload.size === 0) {
+          await fsp.unlink(upload.tempPath).catch(() => {});
           sendCpmError(res, 400, 'Upload body cannot be empty', 'error.cpm.paste.emptyFile');
           return;
         }
@@ -623,11 +824,14 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             ? req.headers['file-name'].trim()
             : 'unnamed';
 
-        const meta = await store.createPaste({
+        const meta = await store.createPasteFromTempFile({
           name: fileName,
           ownerUuid: session.uuid,
           ownerName: session.username,
-          data: body,
+          tempPath: upload.tempPath,
+          size: upload.size,
+          sha256: upload.sha256,
+          headerSample: upload.headerSample,
         });
         upstreamMirror.clearNegativeCache(meta.id);
 
@@ -651,9 +855,9 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           return;
         }
 
-        let body;
+        let upload;
         try {
-          body = await readBody(req, config.maxFileSize);
+          upload = await streamBodyToTempFile(req, store.tmpDir, config.maxFileSize);
         } catch (err) {
           if (err.code === 'PAYLOAD_TOO_LARGE') {
             sendCpmError(
@@ -667,7 +871,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           throw err;
         }
 
-        if (body.length === 0) {
+        if (upload.size === 0) {
+          await fsp.unlink(upload.tempPath).catch(() => {});
           sendCpmError(res, 400, 'Update body cannot be empty', 'error.cpm.paste.emptyFile');
           return;
         }
@@ -677,7 +882,13 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             ? req.headers['file-name'].trim()
             : undefined;
 
-        await store.updatePaste(pasteId, { data: body, name: nextName });
+        await store.updatePasteFromTempFile(pasteId, {
+          tempPath: upload.tempPath,
+          size: upload.size,
+          sha256: upload.sha256,
+          headerSample: upload.headerSample,
+          name: nextName,
+        });
         sendJson(res, 200, {});
         return;
       }
@@ -808,6 +1019,7 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             baseUrl,
             authMode: config.authMode,
             maxFileSize: config.maxFileSize,
+            adminMaxFileSize: config.adminMaxFileSize,
             maxFilesPerUser: config.maxFilesPerUser,
             allowPublicListing: config.allowPublicListing,
             uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
@@ -834,9 +1046,9 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
 
         // POST /api/admin/pastes
         if (method === 'POST' && pathname === '/api/admin/pastes') {
-          let body;
+          let upload;
           try {
-            body = await readBody(req, config.maxFileSize);
+            upload = await streamBodyToTempFile(req, store.tmpDir, config.adminMaxFileSize);
           } catch (err) {
             if (err.code === 'PAYLOAD_TOO_LARGE') {
               sendJson(res, 413, { error: err.message });
@@ -845,7 +1057,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             throw err;
           }
 
-          if (body.length === 0) {
+          if (upload.size === 0) {
+            await fsp.unlink(upload.tempPath).catch(() => {});
             sendJson(res, 400, { error: 'Upload body cannot be empty' });
             return;
           }
@@ -862,14 +1075,17 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             `admin:${ownerName.toLowerCase()}`;
 
           try {
-            const meta = await store.createPaste({
+            const meta = await store.createPasteFromTempFile({
               id: customId,
               name: fileName,
               ownerUuid: ownerUuidParam,
               ownerName,
               originalOwnerUuid: ownerUuidParam.startsWith('admin:') ? null : ownerUuidParam,
               originalOwnerName: ownerUuidParam.startsWith('admin:') ? null : ownerName,
-              data: body,
+              tempPath: upload.tempPath,
+              size: upload.size,
+              sha256: upload.sha256,
+              headerSample: upload.headerSample,
             });
             upstreamMirror.clearNegativeCache(meta.id);
             sendJson(res, 201, {
@@ -903,13 +1119,15 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
             sendJson(res, 400, { error: 'Invalid archive ID' });
             return;
           }
-          const archived = await store.readDeletedPaste(archiveId);
+          const archived = await store.getDeletedPasteFile(archiveId);
           if (!archived) {
             sendJson(res, 404, { error: 'Deleted archive not found' });
             return;
           }
-          sendRaw(req, res, {
-            data: archived.data,
+          sendRawFile(req, res, {
+            filePath: archived.filePath,
+            size: archived.size,
+            etag: archived.etag,
             contentType: archived.meta.contentType,
             name: archived.meta.name,
             pasteId: archived.meta.id,
@@ -970,9 +1188,9 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
           }
 
           if (method === 'PUT') {
-            let body;
+            let upload;
             try {
-              body = await readBody(req, config.maxFileSize);
+              upload = await streamBodyToTempFile(req, store.tmpDir, config.adminMaxFileSize);
             } catch (err) {
               if (err.code === 'PAYLOAD_TOO_LARGE') {
                 sendJson(res, 413, { error: err.message });
@@ -980,7 +1198,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
               }
               throw err;
             }
-            if (body.length === 0) {
+            if (upload.size === 0) {
+              await fsp.unlink(upload.tempPath).catch(() => {});
               sendJson(res, 400, { error: 'Body cannot be empty' });
               return;
             }
@@ -989,7 +1208,13 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
               (typeof req.headers['file-name'] === 'string' ? req.headers['file-name'].trim() : '') ||
               undefined;
 
-            const updated = await store.updatePaste(targetId, { data: body, name: nextName });
+            const updated = await store.updatePasteFromTempFile(targetId, {
+              tempPath: upload.tempPath,
+              size: upload.size,
+              sha256: upload.sha256,
+              headerSample: upload.headerSample,
+              name: nextName,
+            });
             if (!updated) {
               sendJson(res, 404, { error: 'Paste not found' });
               return;
@@ -1041,6 +1266,8 @@ export function createCpmServer({ config, store, fetchImpl = fetch, logger = con
   };
 
   const server = http.createServer(handleRequest);
+  server.requestTimeout = config.uploadTimeoutMs;
+  server.headersTimeout = Math.min(60_000, config.uploadTimeoutMs);
   server.on('close', () => {
     rateLimiter.close();
   });

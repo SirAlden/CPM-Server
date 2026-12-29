@@ -39,14 +39,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
 /**
- * Paper / Spigot / Purpur companion plugin for CPM Raw Data Server.
+ * Paper / Spigot / Purpur companion plugin for CPM Custom Backend.
  *
- * Defaults to https://paste.tom5454.com until redirectUrl is changed in plugins/CPMRedirect/config.yml.
+ * Defaults to https://paste.tom5454.com until redirectUrl is changed in plugins/CPMCustomBackend/config.yml.
  * Integrates with CustomPlayerModels-Bukkit via CPMPluginRegistry & ICommonAPI using reflection so it
  * stays resilient across CPM versions.
  */
 public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
-    private static final String ENFORCE_CHANNEL_ID = "cpm_redirect_enforce";
+    private static final String ENFORCE_CHANNEL_ID = "cpm_custom_backend_enforce";
 
     private volatile Object cpmCommonApi = null;
     private volatile Object cpmMessageSender = null;
@@ -82,7 +82,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
         loadPluginConfig();
         getServer().getPluginManager().registerEvents(this, this);
 
-        PluginCommand cmd = getCommand("cpmredirect");
+        PluginCommand cmd = getCommand("cpmbackend");
         if (cmd != null) {
             cmd.setExecutor(this);
             cmd.setTabCompleter(this);
@@ -93,7 +93,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
             Bukkit.getScheduler().runTaskLater(this, this::hookCpmApi, 20L);
         }
 
-        getLogger().info("CPMRedirect enabled. Active base URL: " + redirectUrl
+        getLogger().info("CPM Custom Backend enabled. Active base URL: " + redirectUrl
                 + " | Server enforcement: " + (enforceServerRedirect ? "ON (requireClientMod=" + requireClientMod + ")" : "OFF"));
     }
 
@@ -202,7 +202,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
                             return null;
                         }
                         if ("getOwnerModId".equals(name)) {
-                            return "cpm_redirect";
+                            return "cpm_custom_backend";
                         }
                         return null;
                     }
@@ -440,25 +440,25 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("cpmredirect.admin")) {
-            sender.sendMessage(ChatColor.RED + "You do not have permission to use /cpmredirect.");
+        if (!sender.hasPermission("cpmcustombackend.admin")) {
+            sender.sendMessage(ChatColor.RED + "You do not have permission to use /cpmbackend.");
             return true;
         }
 
         if (args.length == 0 || "status".equalsIgnoreCase(args[0])) {
             long verifiedCount = verifiedClients.values().stream().filter(Boolean.TRUE::equals).count();
-            sender.sendMessage(ChatColor.AQUA + "[CPMRedirect] " + ChatColor.WHITE + "Redirect URL: "
+            sender.sendMessage(ChatColor.AQUA + "[CPM Custom Backend] " + ChatColor.WHITE + "Redirect URL: "
                     + ChatColor.GREEN + redirectUrl);
-            sender.sendMessage(ChatColor.AQUA + "[CPMRedirect] " + ChatColor.WHITE + "Fallback URL: "
+            sender.sendMessage(ChatColor.AQUA + "[CPM Custom Backend] " + ChatColor.WHITE + "Fallback URL: "
                     + ChatColor.GRAY + fallbackUrl);
-            sender.sendMessage(ChatColor.AQUA + "[CPMRedirect] " + ChatColor.WHITE + "Server Enforcement: "
+            sender.sendMessage(ChatColor.AQUA + "[CPM Custom Backend] " + ChatColor.WHITE + "Server Enforcement: "
                     + (enforceServerRedirect
                     ? ChatColor.GREEN + "Enabled" + ChatColor.GRAY + " (requireClientMod=" + requireClientMod
                     + ", onlyEnforceCpmClients=" + onlyEnforceCpmClients + ", verified=" + verifiedCount + ")"
                     : ChatColor.GRAY + "Disabled"));
-            sender.sendMessage(ChatColor.AQUA + "[CPMRedirect] " + ChatColor.WHITE + "Upstream Fallback: "
+            sender.sendMessage(ChatColor.AQUA + "[CPM Custom Backend] " + ChatColor.WHITE + "Upstream Fallback: "
                     + (upstreamFallback ? ChatColor.GREEN + "Enabled" : ChatColor.GRAY + "Disabled"));
-            sender.sendMessage(ChatColor.AQUA + "[CPMRedirect] " + ChatColor.WHITE + "CPM API Hooked: "
+            sender.sendMessage(ChatColor.AQUA + "[CPM Custom Backend] " + ChatColor.WHITE + "CPM API Hooked: "
                     + (cpmCommonApi != null ? ChatColor.GREEN + "Yes" : ChatColor.RED + "No"));
             return true;
         }
@@ -475,14 +475,14 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
                     }
                 }
             }
-            sender.sendMessage(ChatColor.GREEN + "[CPMRedirect] Configuration reloaded. URL: " + redirectUrl
+            sender.sendMessage(ChatColor.GREEN + "[CPM Custom Backend] Configuration reloaded. URL: " + redirectUrl
                     + " | Enforcement: " + (enforceServerRedirect ? "ON" : "OFF"));
             return true;
         }
 
         if ("reset".equalsIgnoreCase(args[0])) {
             if (args.length < 2) {
-                sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmredirect reset <player>");
+                sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmbackend reset <player>");
                 return true;
             }
             Player target = Bukkit.getPlayerExact(args[1]);
@@ -497,16 +497,16 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
             try {
                 Method resetMethod = cpmCommonApi.getClass().getMethod("resetPlayerModel", Class.class, Object.class);
                 resetMethod.invoke(cpmCommonApi, Player.class, target);
-                sender.sendMessage(ChatColor.GREEN + "[CPMRedirect] Reset CPM model for " + target.getName() + ".");
+                sender.sendMessage(ChatColor.GREEN + "[CPM Custom Backend] Reset CPM model for " + target.getName() + ".");
             } catch (Exception e) {
-                sender.sendMessage(ChatColor.RED + "[CPMRedirect] Failed to reset model: " + e.getMessage());
+                sender.sendMessage(ChatColor.RED + "[CPM Custom Backend] Failed to reset model: " + e.getMessage());
             }
             return true;
         }
 
         if ("apply".equalsIgnoreCase(args[0])) {
             if (args.length < 3) {
-                sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmredirect apply <player> <pasteId|static/path> [forced]");
+                sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmbackend apply <player> <pasteId|static/path> [forced]");
                 return true;
             }
             Player target = Bukkit.getPlayerExact(args[1]);
@@ -524,7 +524,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
             String ownerUuid = target.getUniqueId().toString().replace("-", "");
             String ownerName = target.getName();
 
-            sender.sendMessage(ChatColor.GRAY + "[CPMRedirect] Fetching raw CPM data for " + target.getName() + "...");
+            sender.sendMessage(ChatColor.GRAY + "[CPM Custom Backend] Fetching raw CPM data for " + target.getName() + "...");
             Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
                 try {
                     byte[] rawBytes = fetchRawWithFallback(targetPath, ownerUuid, ownerName);
@@ -532,22 +532,22 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
                         if (!target.isOnline()) return;
                         try {
                             applyModelBytes(target, rawBytes, forced);
-                            sender.sendMessage(ChatColor.GREEN + "[CPMRedirect] Applied \"" + targetPath
+                            sender.sendMessage(ChatColor.GREEN + "[CPM Custom Backend] Applied \"" + targetPath
                                     + "\" to " + target.getName() + " (" + rawBytes.length + " bytes).");
                         } catch (Exception ex) {
-                            sender.sendMessage(ChatColor.RED + "[CPMRedirect] Failed to apply model: " + ex.getMessage());
+                            sender.sendMessage(ChatColor.RED + "[CPM Custom Backend] Failed to apply model: " + ex.getMessage());
                         }
                     });
                 } catch (IOException ex) {
                     Bukkit.getScheduler().runTask(this, () ->
-                            sender.sendMessage(ChatColor.RED + "[CPMRedirect] Download failed: " + ex.getMessage())
+                            sender.sendMessage(ChatColor.RED + "[CPM Custom Backend] Download failed: " + ex.getMessage())
                     );
                 }
             });
             return true;
         }
 
-        sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmredirect <status|reload|apply|reset>");
+        sender.sendMessage(ChatColor.YELLOW + "Usage: /cpmbackend <status|reload|apply|reset>");
         return true;
     }
 
@@ -669,7 +669,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(timeoutMs);
         conn.setReadTimeout(timeoutMs);
-        conn.setRequestProperty("User-Agent", "CPMRedirect-Paper/1.0");
+        conn.setRequestProperty("User-Agent", "CPMCustomBackend-Paper/1.0");
         if (!adminToken.isEmpty() && ownerUuid != null && !ownerUuid.isEmpty()) {
             conn.setRequestProperty("X-Admin-Token", adminToken);
             conn.setRequestProperty("X-CPM-Owner-UUID", ownerUuid);
@@ -729,7 +729,7 @@ public class CpmRedirectPaper extends JavaPlugin implements CommandExecutor, Tab
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission("cpmredirect.admin")) {
+        if (!sender.hasPermission("cpmcustombackend.admin")) {
             return Collections.emptyList();
         }
         if (args.length == 1) {

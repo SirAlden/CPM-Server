@@ -16,6 +16,43 @@ function parseIntSafe(value, fallback, min = 0) {
   return parsed;
 }
 
+/**
+ * Parses a byte size from either raw integer bytes (e.g. "16777216") or human-readable
+ * units like "16MB", "50M", "512KB", "1GB" (case-insensitive, binary KiB/MiB/GiB units).
+ */
+export function parseByteSize(value, fallback, min = 1024) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const str = String(value).trim();
+  const match = /^(\d+(?:\.\d+)?)\s*(b|kb|k|mb|m|gb|g)?$/i.exec(str);
+  if (!match) return fallback;
+  const num = Number.parseFloat(match[1]);
+  if (!Number.isFinite(num)) return fallback;
+  const unit = (match[2] || 'b').toLowerCase();
+  const multipliers = {
+    b: 1,
+    k: 1024,
+    kb: 1024,
+    m: 1024 * 1024,
+    mb: 1024 * 1024,
+    g: 1024 * 1024 * 1024,
+    gb: 1024 * 1024 * 1024,
+  };
+  const bytes = Math.floor(num * (multipliers[unit] || 1));
+  if (!Number.isFinite(bytes) || bytes < min) return fallback;
+  return bytes;
+}
+
+export function formatByteSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes % 1024 === 0 ? 0 : 1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${mb.toFixed(Number.isInteger(mb) ? 0 : 1)} MB`;
+  }
+  const gb = bytes / (1024 * 1024 * 1024);
+  return `${gb.toFixed(Number.isInteger(gb) ? 0 : 2)} GB`;
+}
+
 function parseList(value) {
   if (!value) return [];
   return String(value)
@@ -62,6 +99,17 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
   ).replace(/\/+$/, '');
 
   const dataDir = path.resolve(cwd, String(pick('DATA_DIR', 'dataDir', './data')));
+  const maxFileSize = parseByteSize(
+    pick('MAX_FILE_SIZE', 'maxFileSize', 16 * 1024 * 1024),
+    16 * 1024 * 1024,
+    1024
+  );
+  const defaultAdminMax = Math.max(maxFileSize, 100 * 1024 * 1024);
+  const adminMaxFileSize = parseByteSize(
+    pick('ADMIN_MAX_FILE_SIZE', 'adminMaxFileSize', defaultAdminMax),
+    defaultAdminMax,
+    1024
+  );
 
   return {
     host: String(pick('HOST', 'host', '0.0.0.0')),
@@ -70,8 +118,12 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
     dataDir,
     authMode,
     mojangSessionServer,
-    // CPM default paste maxSize is typically 1 MB (1048576 bytes); configurable up to larger models
-    maxFileSize: parseIntSafe(pick('MAX_FILE_SIZE', 'maxFileSize', 2 * 1024 * 1024), 2 * 1024 * 1024, 1024),
+    // Default 16 MB for CPM player uploads (accepts bytes or "16MB", "50MB", "1GB", etc.)
+    maxFileSize,
+    // Higher limit for Admin API / Web Dashboard uploads (default 100 MB or maxFileSize, whichever is larger)
+    adminMaxFileSize,
+    // Request timeout for large/slow uploads (default 10 minutes)
+    uploadTimeoutMs: parseIntSafe(pick('UPLOAD_TIMEOUT_MS', 'uploadTimeoutMs', 600_000), 600_000, 10_000),
     maxFilesPerUser: parseIntSafe(pick('MAX_FILES_PER_USER', 'maxFilesPerUser', 50), 50, 1),
     sessionTtlMs: parseIntSafe(pick('SESSION_TTL_MS', 'sessionTtlMs', 60 * 60 * 1000), 60 * 60 * 1000, 10_000),
     pendingSessionTtlMs: parseIntSafe(

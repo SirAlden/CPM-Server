@@ -1,4 +1,8 @@
-import { detectContentType } from './store.js';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { computeEtagFromSha256, detectContentType } from './store.js';
 
 /**
  * Fetches missing raw CPM pastes from official upstream paste server(s)
@@ -73,27 +77,45 @@ export class UpstreamMirror {
       const result = await this._fetchSingle(targetUrl);
 
       if (result.status === 'ok') {
-        const data = result.data;
         const resolvedOwnerUuid = result.ownerUuid || ownerHint?.ownerUuid || null;
         const resolvedOwnerName = result.ownerName || ownerHint?.ownerName || null;
         let savedMeta = null;
 
         if (this.config.upstreamAutoSave) {
           try {
-            savedMeta = await this.store.createPaste({
-              id,
-              name: id,
-              ownerUuid: resolvedOwnerUuid || 'upstream:mirror',
-              ownerName: resolvedOwnerName || 'upstream-mirror',
-              originalOwnerUuid: resolvedOwnerUuid,
-              originalOwnerName: resolvedOwnerName,
-              data,
-              mirroredFrom: targetUrl,
-            });
+            if (result.tempPath) {
+              savedMeta = await this.store.createPasteFromTempFile({
+                id,
+                name: id,
+                ownerUuid: resolvedOwnerUuid || 'upstream:mirror',
+                ownerName: resolvedOwnerName || 'upstream-mirror',
+                originalOwnerUuid: resolvedOwnerUuid,
+                originalOwnerName: resolvedOwnerName,
+                tempPath: result.tempPath,
+                size: result.size,
+                sha256: result.sha256,
+                headerSample: result.headerSample,
+                mirroredFrom: targetUrl,
+              });
+            } else {
+              savedMeta = await this.store.createPaste({
+                id,
+                name: id,
+                ownerUuid: resolvedOwnerUuid || 'upstream:mirror',
+                ownerName: resolvedOwnerName || 'upstream-mirror',
+                originalOwnerUuid: resolvedOwnerUuid,
+                originalOwnerName: resolvedOwnerName,
+                data: result.data,
+                mirroredFrom: targetUrl,
+              });
+            }
             this.logger.log(
-              `[MIRROR] Auto-imported paste "${id}" (${data.length} bytes, owner=${savedMeta.ownerName}${savedMeta.originalOwnerUuid ? `/${savedMeta.originalOwnerUuid}` : ''}) from ${targetUrl}`
+              `[MIRROR] Auto-imported paste "${id}" (${savedMeta.size} bytes, owner=${savedMeta.ownerName}${savedMeta.originalOwnerUuid ? `/${savedMeta.originalOwnerUuid}` : ''}) from ${targetUrl}`
             );
           } catch (err) {
+            if (result.tempPath) {
+              await fsp.unlink(result.tempPath).catch(() => {});
+            }
             if (err.code === 'ALREADY_EXISTS') {
               savedMeta = this.store.getPasteMeta(id);
             } else {
@@ -102,15 +124,38 @@ export class UpstreamMirror {
           }
         }
 
+        if (savedMeta) {
+          const filePath = path.join(this.store.pastesDir, savedMeta.id);
+          return {
+            filePath,
+            size: savedMeta.size,
+            etag: computeEtagFromSha256(savedMeta.sha256),
+            contentType: savedMeta.contentType,
+            name: savedMeta.name,
+            pasteId: savedMeta.id,
+            ownerUuid: savedMeta.ownerUuid,
+            ownerName: savedMeta.ownerName,
+            updatedAt: savedMeta.updatedAt,
+            mirrored: true,
+            sourceUrl: targetUrl,
+          };
+        }
+
+        // Proxy-only mode (UPSTREAM_AUTO_SAVE=false)
+        let data = result.data;
+        if (!data && result.tempPath) {
+          data = await fsp.readFile(result.tempPath);
+          await fsp.unlink(result.tempPath).catch(() => {});
+        }
         return {
           data,
-          contentType: savedMeta?.contentType || detectContentType(data, id),
-          name: savedMeta?.name || id,
+          contentType: detectContentType(data, id),
+          name: id,
           pasteId: id,
-          ownerUuid: savedMeta?.ownerUuid || resolvedOwnerUuid || null,
-          ownerName: savedMeta?.ownerName || resolvedOwnerName || null,
-          updatedAt: savedMeta?.updatedAt || Date.now(),
-          mirrored: Boolean(savedMeta),
+          ownerUuid: resolvedOwnerUuid || null,
+          ownerName: resolvedOwnerName || null,
+          updatedAt: Date.now(),
+          mirrored: false,
           sourceUrl: targetUrl,
         };
       }
@@ -185,14 +230,6 @@ export class UpstreamMirror {
         }
       }
 
-      const data = await this._readBoundedBody(res, this.config.maxFileSize);
-      if (data === null) {
-        return { status: 'too_large' };
-      }
-      if (data.length === 0) {
-        return { status: 'not_found' };
-      }
-
       const ownerUuid =
         String(
           res.headers?.get?.('x-cpm-owner-uuid') ||
@@ -206,12 +243,88 @@ export class UpstreamMirror {
           ''
         ).trim() || null;
 
+      if (res.body && typeof res.body.getReader === 'function' && this.config.upstreamAutoSave) {
+        const streamed = await this._streamBodyToTempFile(res, this.config.maxFileSize);
+        if (streamed === null) {
+          return { status: 'too_large' };
+        }
+        if (streamed.size === 0) {
+          await fsp.unlink(streamed.tempPath).catch(() => {});
+          return { status: 'not_found' };
+        }
+        return { status: 'ok', ...streamed, ownerUuid, ownerName };
+      }
+
+      const data = await this._readBoundedBody(res, this.config.maxFileSize);
+      if (data === null) {
+        return { status: 'too_large' };
+      }
+      if (data.length === 0) {
+        return { status: 'not_found' };
+      }
+
       return { status: 'ok', data, ownerUuid, ownerName };
     } catch (err) {
       this.logger.warn(`[MIRROR] Failed fetching ${targetUrl}: ${err.message}`);
       return { status: 'error' };
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  async _streamBodyToTempFile(res, maxBytes) {
+    const tmpName = `mirror-${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.tmp`;
+    const tempPath = path.join(this.store.tmpDir, tmpName);
+    const ws = fs.createWriteStream(tempPath);
+    const hash = crypto.createHash('sha256');
+    const sampleChunks = [];
+    let sampleBytes = 0;
+    let total = 0;
+    const reader = res.body.getReader();
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = Buffer.from(value);
+        total += chunk.length;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          ws.destroy();
+          await fsp.unlink(tempPath).catch(() => {});
+          return null;
+        }
+        hash.update(chunk);
+        if (sampleBytes < 512) {
+          const need = 512 - sampleBytes;
+          const slice = chunk.length <= need ? chunk : chunk.subarray(0, need);
+          sampleChunks.push(slice);
+          sampleBytes += slice.length;
+        }
+        if (!ws.write(chunk)) {
+          await new Promise((resolve, reject) => {
+            ws.once('drain', resolve);
+            ws.once('error', reject);
+          });
+        }
+      }
+      await new Promise((resolve, reject) => {
+        ws.once('finish', resolve);
+        ws.once('error', reject);
+        ws.end();
+      });
+      return {
+        tempPath,
+        size: total,
+        sha256: hash.digest('hex'),
+        headerSample: Buffer.concat(sampleChunks, sampleBytes),
+      };
+    } catch (err) {
+      ws.destroy();
+      await fsp.unlink(tempPath).catch(() => {});
+      throw err;
+    } finally {
+      reader.releaseLock();
     }
   }
 

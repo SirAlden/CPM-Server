@@ -1,19 +1,20 @@
-name: CPMRedirect
+name: CPMCustomBackend
 version: ${version}
 main: com.cpmredirect.paper.CpmRedirectPaper
 api-version: "1.18"
 softdepend: [CustomPlayerModels]
-description: "Redirects and fetches raw Customizable Player Models (CPM) data from a configurable custom server URL. Website: https://brokensatellite.net"
+description: "Connects and fetches raw Customizable Player Models (CPM) data from a configurable CPM Custom Backend server. Website: https://brokensatellite.net"
 authors: [BrokenSatellite]
 website: https://brokensatellite.net
 
 commands:
-  cpmredirect:
-    description: Manage CPM Redirect server URL and apply raw CPM models from your server.
-    usage: /cpmredirect <status|reload|apply|reset>
-    permission: cpmredirect.admin
+  cpmbackend:
+    description: Manage CPM Custom Backend server URL, enforcement, and apply raw CPM models.
+    aliases: [cpmredirect]
+    usage: /cpmbackend <status|reload|apply|reset>
+    permission: cpmcustombackend.admin
 
 permissions:
-  cpmredirect.admin:
-    description: Allows configuring CPM Redirect and applying/resetting models.
+  cpmcustombackend.admin:
+    description: Allows configuring CPM Custom Backend and applying/resetting models.
     default: op

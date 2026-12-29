@@ -34,7 +34,7 @@ public final class ServerEnforcementState {
     public static boolean applyOverride(String redirectUrl, String fallbackUrl, List<String> matchUrls) {
         String normalized = CpmRedirectConfig.normalizeBaseUrl(redirectUrl, "");
         if (normalized.isEmpty() || (!normalized.startsWith("http://") && !normalized.startsWith("https://"))) {
-            CpmRedirectConfig.log("[CPM-Redirect] Ignored invalid server-enforced URL: " + redirectUrl);
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Ignored invalid server-enforced URL: " + redirectUrl);
             return false;
         }
 
@@ -46,7 +46,7 @@ public final class ServerEnforcementState {
         cpmForceDisabled = false;
         disableReason = "";
         activeOverride = new OverrideEntry(normalized, normalizedFallback, matchUrls);
-        CpmRedirectConfig.log("[CPM-Redirect] Applied server-enforced paste server: " + normalized
+        CpmRedirectConfig.log("[CPM-Custom-Backend] Applied server-enforced paste server: " + normalized
                 + (normalizedFallback.equalsIgnoreCase(normalized) ? "" : " (fallback: " + normalizedFallback + ")"));
         return true;
     }
@@ -62,7 +62,7 @@ public final class ServerEnforcementState {
         disableReason = (reason == null || reason.trim().isEmpty())
                 ? "Server enforces a custom CPM paste server, but allowServerEnforcement is false."
                 : reason.trim();
-        CpmRedirectConfig.log("[CPM-Redirect] Force-disabling CPM for this server session: " + disableReason
+        CpmRedirectConfig.log("[CPM-Custom-Backend] Force-disabling CPM for this server session: " + disableReason
                 + " (all CPM paste requests blocked; falling back to regular Minecraft skins until disconnect).");
     }
 
@@ -72,7 +72,7 @@ public final class ServerEnforcementState {
         cpmForceDisabled = false;
         disableReason = "";
         if (hadState) {
-            CpmRedirectConfig.log("[CPM-Redirect] Cleared server enforcement state (reverted to local config and re-enabled CPM).");
+            CpmRedirectConfig.log("[CPM-Custom-Backend] Cleared server enforcement state (reverted to local config and re-enabled CPM).");
         }
     }
 

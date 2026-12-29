@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { loadConfig } from '../src/config.js';
+import { formatByteSize, loadConfig, parseByteSize } from '../src/config.js';
 import { computeCpmServerId, mcHexDigest } from '../src/mojang.js';
 import { createCpmServer } from '../src/server.js';
 import { PasteStore } from '../src/store.js';
@@ -353,7 +353,7 @@ test('Admin API CRUD, auth checks, healthcheck, and dashboard HTML', async () =>
     const uiRes = await fetch(`${baseUrl}/`);
     assert.equal(uiRes.status, 200);
     assert.match(uiRes.headers.get('content-type'), /^text\/html/);
-    assert.match(await uiRes.text(), /CPM Raw Data Server/);
+    assert.match(await uiRes.text(), /CPM Custom Backend/);
 
     // Delete via admin DELETE
     const delRes = await fetch(`${baseUrl}/api/admin/pastes/boss-dragon`, {
@@ -668,6 +668,82 @@ test('Owner deletion moves paste into data/deleted/ with audit log and never era
     const health = await (await fetch(`${baseUrl}/health`)).json();
     assert.equal(health.pasteCount, 0);
     assert.equal(health.deletedCount, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Large streaming uploads, human-readable byte limits, Range downloads, and temp-file cleanup', async () => {
+  assert.equal(parseByteSize('16MB', 0), 16 * 1024 * 1024);
+  assert.equal(parseByteSize('100M', 0), 100 * 1024 * 1024);
+  assert.equal(parseByteSize('512KB', 0), 512 * 1024);
+  assert.equal(parseByteSize('1GB', 0), 1024 * 1024 * 1024);
+  assert.equal(parseByteSize('65536', 0), 65536);
+  assert.equal(formatByteSize(16 * 1024 * 1024), '16 MB');
+
+  const { baseUrl, tmpDir, cleanup } = await startTestServer({
+    AUTH_MODE: 'offline',
+    ADMIN_TOKEN: 'large-upload-admin',
+    MAX_FILE_SIZE: '6MB',
+    ADMIN_MAX_FILE_SIZE: '12MB',
+  });
+
+  try {
+    // 1. Player uploads a 5 MB model (under MAX_FILE_SIZE=6MB)
+    const conn = await (await fetch(`${baseUrl}/api/connect?name=BigModelUser`)).json();
+    assert.equal((await fetch(`${baseUrl}/api/session`, { headers: { Session: conn.id } })).status, 200);
+
+    const listInit = await (await fetch(`${baseUrl}/api/list`, { headers: { Session: conn.id } })).json();
+    assert.equal(listInit.maxSize, 6 * 1024 * 1024);
+
+    const fiveMb = Buffer.alloc(5 * 1024 * 1024, 0x42); // 5 MB of 'B'
+    fiveMb.write('CPM_LARGE_HEADER_', 0, 'utf8');
+
+    const upRes = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { Session: conn.id, 'File-Name': 'huge-avatar.cpmmodel' },
+      body: fiveMb,
+    });
+    assert.equal(upRes.status, 200);
+    const { id: bigId } = await upRes.json();
+
+    // 2. Verify full streaming download matches byte-for-byte
+    const fullRes = await fetch(`${baseUrl}/raw/${bigId}`);
+    assert.equal(fullRes.status, 200);
+    assert.equal(fullRes.headers.get('accept-ranges'), 'bytes');
+    const downloaded = Buffer.from(await fullRes.arrayBuffer());
+    assert.equal(downloaded.length, fiveMb.length);
+    assert.ok(downloaded.equals(fiveMb));
+
+    // 3. Verify HTTP Range request (206 Partial Content)
+    const rangeRes = await fetch(`${baseUrl}/raw/${bigId}`, {
+      headers: { Range: 'bytes=0-16' },
+    });
+    assert.equal(rangeRes.status, 206);
+    assert.equal(rangeRes.headers.get('content-range'), `bytes 0-16/${fiveMb.length}`);
+    assert.equal(await rangeRes.text(), 'CPM_LARGE_HEADER_');
+
+    // 4. Player upload > MAX_FILE_SIZE (7 MB) is rejected with 413, while Admin upload succeeds (under 12 MB)
+    const sevenMb = Buffer.alloc(7 * 1024 * 1024, 0x43);
+    const playerTooBig = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { Session: conn.id, 'File-Name': 'too-big-for-player.txt' },
+      body: sevenMb,
+    });
+    assert.equal(playerTooBig.status, 413);
+
+    const adminLarge = await fetch(`${baseUrl}/api/admin/pastes?id=admin-7mb&name=boss.cpmmodel`, {
+      method: 'POST',
+      headers: { 'X-Admin-Token': 'large-upload-admin' },
+      body: sevenMb,
+    });
+    assert.equal(adminLarge.status, 201);
+    const adminMeta = await adminLarge.json();
+    assert.equal(adminMeta.size, sevenMb.length);
+
+    // 5. Ensure no leaked temp files remain in data/.tmp
+    const leftoverTmp = await fs.readdir(path.join(tmpDir, '.tmp'));
+    assert.equal(leftoverTmp.length, 0);
   } finally {
     await cleanup();
   }

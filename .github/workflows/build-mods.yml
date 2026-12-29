@@ -1,4 +1,4 @@
-name: Build CPM Redirect Mods
+name: Build CPM Custom Backend Mods
 
 on:
   push:
@@ -35,5 +35,5 @@ jobs:
       - name: Upload built mod & plugin JARs
         uses: actions/upload-artifact@v4
         with:
-          name: cpm-redirect-jars
+          name: cpm-custom-backend-jars
           path: mods/dist/*.jar

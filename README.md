@@ -1,4 +1,4 @@
-# CPM Raw Data Server (Pelican Panel)
+# CPM Custom Backend (Pelican Panel)
 
 A lightweight, zero-dependency Node.js server built to run on **Pelican Panel** that serves and manages raw data for the **Customizable Player Models (CPM)** Minecraft mod by `tom5454`.
 
@@ -22,7 +22,7 @@ A lightweight, zero-dependency Node.js server built to run on **Pelican Panel** 
 - **Built-in Web Dashboard (`/`)**:
   - Upload raw files or paste raw CPM Base64 text, copy `/raw/<id>` links, and manage entries via `ADMIN_TOKEN` or CPM's `/api/browser_login`.
 - **Pelican Panel Native**:
-  - Includes a ready-to-import `PLCN_v2` Pelican Egg (`pelican/egg-cpm-raw-server.json`) using `ghcr.io/pelican-eggs/yolks:nodejs_22`.
+  - Includes a ready-to-import `PLCN_v2` Pelican Egg (`pelican/egg-cpm-custom-backend.json`) using `ghcr.io/pelican-eggs/yolks:nodejs_22`.
   - Zero external npm dependencies (no `npm install` breakage or native build issues inside containers).
   - Automatically binds to Pelican's `SERVER_PORT`.
   - Interactive Pelican Console commands (`help`, `stats`, `list`, `delete <id>`, `gen-token`, `stop`) and clean `SIGINT`/`SIGTERM` shutdown.
@@ -34,8 +34,8 @@ A lightweight, zero-dependency Node.js server built to run on **Pelican Panel** 
 ### Option A: Import the Pelican Egg (Recommended)
 
 1. In **Pelican Panel Admin**, go to **Eggs** -> **Import Egg**.
-2. Upload [`pelican/egg-cpm-raw-server.json`](pelican/egg-cpm-raw-server.json).
-3. Create a new server using the **CPM Raw Data Server** egg:
+2. Upload [`pelican/egg-cpm-custom-backend.json`](pelican/egg-cpm-custom-backend.json).
+3. Create a new server using the **CPM Custom Backend** egg:
    - Allocate a port (Pelican injects `SERVER_PORT` automatically).
    - In **Startup**, configure:
      - `PUBLIC_URL`: your external URL (e.g., `https://cpm.example.com`) if behind a reverse proxy.
@@ -43,7 +43,7 @@ A lightweight, zero-dependency Node.js server built to run on **Pelican Panel** 
      - `ADMIN_TOKEN`: a strong secret string (you can also start the server and type `gen-token` in the Pelican console).
      - `GIT_ADDRESS`: optional Git repository URL if you host this project on GitHub/Gitea.
 4. If you didn't set `GIT_ADDRESS`, upload `package.json` and the `src/` folder into `/home/container` using Pelican's **File Manager** or **SFTP**.
-5. Click **Start** — Pelican detects `CPM Raw Data Server ready on ...` and marks the server **Running**.
+5. Click **Start** — Pelican detects `CPM Custom Backend ready on ...` and marks the server **Running**.
 
 ### Option B: Run Locally or via Docker
 
@@ -117,9 +117,12 @@ Type directly into Pelican Panel's **Console** tab:
 
 ---
 
-## Reverse Proxy / HTTPS Note
+## Reverse Proxy / HTTPS & Large Upload Limits
 
 Minecraft clients and browsers strongly prefer HTTPS. Place your Pelican allocation behind **Caddy**, **Nginx**, or a **Cloudflare Tunnel** forwarding to `http://<pelican-node>:<SERVER_PORT>`, and set `PUBLIC_URL=https://cpm.yourdomain.com` in Pelican's Startup tab (`TRUST_PROXY` is enabled by default).
+
+- **Large uploads (`MAX_FILE_SIZE` / `ADMIN_MAX_FILE_SIZE`)**: Uploads and downloads stream directly to/from disk with HTTP `Range` support, so even a small-RAM Pelican container can handle 16 MB, 50 MB, 100 MB, or larger models. Set `MAX_FILE_SIZE` (default `16MB`, reported to CPM via `/api/list`) and `ADMIN_MAX_FILE_SIZE` (default `100MB`) using human-readable values (`32MB`, `250MB`, `1GB`) or raw bytes.
+- **Reverse proxy note**: If using Nginx, raise `client_max_body_size` (e.g. `client_max_body_size 100M;`) to match your configured upload limit. Cloudflare Free plans cap single HTTP request bodies at 100 MB.
 
 ---
 

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class UrlRewriterTest {
     @Test
     void defaultsToOriginalUrlsUntilChanged(@TempDir Path tempDir) throws Exception {
-        Path cfgFile = tempDir.resolve("cpm-redirect.properties");
+        Path cfgFile = tempDir.resolve("cpm-custom-backend.properties");
         CpmRedirectConfig.setConfigPath(cfgFile);
         CpmRedirectConfig.ConfigData cfg = CpmRedirectConfig.get();
 
@@ -30,7 +30,7 @@ class UrlRewriterTest {
 
     @Test
     void rewritesPrimaryFallbackAndRawPathsWhenConfigured(@TempDir Path tempDir) throws Exception {
-        Path cfgFile = tempDir.resolve("cpm-redirect.properties");
+        Path cfgFile = tempDir.resolve("cpm-custom-backend.properties");
         Files.writeString(
                 cfgFile,
                 "redirectUrl=https://cpm.myserver.net/\n"
@@ -76,7 +76,7 @@ class UrlRewriterTest {
     @Test
     void serverEnforcementOverridesLocalConfigAndRevertsOnDisconnect(@TempDir Path tempDir) throws Exception {
         ServerEnforcementState.clearOverride();
-        Path cfgFile = tempDir.resolve("cpm-redirect.properties");
+        Path cfgFile = tempDir.resolve("cpm-custom-backend.properties");
         CpmRedirectConfig.setConfigPath(cfgFile);
         CpmRedirectConfig.ConfigData local = CpmRedirectConfig.get();
 
@@ -115,7 +115,7 @@ class UrlRewriterTest {
     @Test
     void clientRefusalForceDisablesCpmAndBlocksPasteRequestsUntilDisconnect(@TempDir Path tempDir) throws Exception {
         ServerEnforcementState.clearOverride();
-        Path cfgFile = tempDir.resolve("cpm-redirect.properties");
+        Path cfgFile = tempDir.resolve("cpm-custom-backend.properties");
         Files.writeString(
                 cfgFile,
                 "redirectUrl=https://paste.tom5454.com\nallowServerEnforcement=false\n",
