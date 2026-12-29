@@ -1,8 +1,11 @@
-data/
-config.json
-*.log
-.DS_Store
+# Ignore everything in the repository except the mods/ directory (and .gitignore)
+/*
+!.gitignore
+!mods/
+
+# Still ignore Gradle caches, build outputs, and OS/log noise inside mods/
 mods/.gradle/
 mods/dist/
 mods/**/build/
-
+*.log
+.DS_Store
